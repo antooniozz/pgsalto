@@ -1,5 +1,7 @@
 # pgsalto
 
+[![Pruebas](https://github.com/antooniozz/pgsalto/actions/workflows/pruebas.yml/badge.svg)](https://github.com/antooniozz/pgsalto/actions/workflows/pruebas.yml)
+
 **Descubre qué se va a romper antes de subir de versión de PostgreSQL.**
 
 pgsalto lee tu base de datos (funciones, procedimientos, triggers, vistas, índices, roles y configuración) y el código de tu proyecto. Te dice qué cambia entre tu versión y la de destino, en qué línea te afecta y cómo arreglarlo.
@@ -12,6 +14,10 @@ ALTA   app/Services/ClienteService.php:17
 ALTA   función tienda.clave_busqueda(text)
        Funciones usadas en índices y vistas materializadas sin search_path
 ```
+
+Con `--html` lo tienes en un informe para leerlo con calma o pasárselo al equipo:
+
+![Informe del ejemplo: cada cambio con su gravedad, qué hacer y la línea afectada](docs/img/informe.png)
 
 ## Por qué
 
