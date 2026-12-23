@@ -16,14 +16,13 @@ from dataclasses import dataclass, field
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 
+from .base_datos import BUSQUEDA_SEGURA
 from .modelos import ErrorPgsalto
 
 _LOCALES = {"localhost", "127.0.0.1", "::1", ""}
 
 
 def _docker(*args: str, entrada: str | None = None, entorno: dict | None = None) -> subprocess.CompletedProcess:
-
-
     try:
         return subprocess.run(
             ["docker", *args], check=False, input=entrada, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -145,7 +144,7 @@ class _Servidor:
 
 def probar(dsn: str, a: int, imagen: str | None = None, decir=print) -> ResultadoPrueba:
     d = conninfo_to_dict(dsn)
-    with psycopg.connect(dsn, connect_timeout=10) as con:
+    with psycopg.connect(dsn, connect_timeout=10, options=BUSQUEDA_SEGURA) as con:
         origen = con.info
         de = origen.server_version // 10000
         base, usuario, puerto = origen.dbname, origen.user, str(origen.port)

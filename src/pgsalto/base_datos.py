@@ -10,7 +10,10 @@ import psycopg
 
 from .modelos import Consulta, ErrorPgsalto, Fuente
 
-_SESION = "-c default_transaction_read_only=on -c statement_timeout=60000 -c lock_timeout=5000"
+# Sin este search_path, quien pueda crear funciones en una base lograría que las ejecutara pgsalto, que
+# muchas veces entra como superusuario: PostgreSQL prefiere una función propia si encajan mejor los tipos.
+BUSQUEDA_SEGURA = "-c search_path=pg_catalog,pg_temp"
+_SESION = f"{BUSQUEDA_SEGURA} -c default_transaction_read_only=on -c statement_timeout=60000 -c lock_timeout=5000"
 
 _PROPIOS = """
   n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%%'
@@ -84,7 +87,13 @@ class BaseDatos:
     def __init__(self, dsn: str = "", **parametros):
         try:
             self.con = psycopg.connect(
-                dsn, autocommit=True, connect_timeout=10, options=_SESION, application_name="pgsalto", **parametros
+                dsn,
+                autocommit=True,
+                connect_timeout=10,
+                options=_SESION,
+                application_name="pgsalto",
+                client_encoding="utf8",
+                **parametros,
             )
         except psycopg.Error as e:
             aviso = ""
@@ -99,9 +108,19 @@ class BaseDatos:
     def __exit__(self, *_):
         self.con.close()
 
+    def _leer(self, sql: str, params: dict | None = None) -> list[tuple]:
+        try:
+            return self.con.execute(sql, params).fetchall()
+        except psycopg.errors.CharacterNotInRepertoire:
+            # Una base SQL_ASCII puede guardar textos que no son UTF-8. Leídos como LATIN1 no fallan nunca.
+            if self.con.info.parameter_status("server_encoding") != "SQL_ASCII":
+                raise
+            self.con.execute("set client_encoding = 'LATIN1'")
+            return self.con.execute(sql, params).fetchall()
+
     def objetos(self) -> list[Fuente]:
         # Pasar un diccionario hace que psycopg trate %% igual en todas las consultas.
-        filas = self.con.execute(_FUNCIONES, {}).fetchall() + self.con.execute(_OTROS, {}).fetchall()
+        filas = self._leer(_FUNCIONES, {}) + self._leer(_OTROS, {})
         return [
             Fuente("bd", lugar, "python" if leng.startswith("plpython") else _LENGUAJES.get(leng, "otro"), texto)
             for lugar, leng, texto in filas
@@ -110,7 +129,7 @@ class BaseDatos:
 
     def vistas_dependientes(self) -> list[tuple[str, str]]:
         """Pares (vista, vista de la que depende), también a través de otras."""
-        return self.con.execute(_DEPENDIENTES, {}).fetchall()
+        return self._leer(_DEPENDIENTES, {})
 
     def configuracion(self) -> list[Fuente]:
         """postgresql.conf, los archivos que incluye y pg_hba.conf. Hace falta ser superusuario."""
@@ -121,7 +140,7 @@ class BaseDatos:
         ]
 
     def consultar(self, c: Consulta) -> list[tuple]:
-        return self.con.execute(c.sql, c.params).fetchall()
+        return self._leer(c.sql, c.params)
 
 
 class Servidor:

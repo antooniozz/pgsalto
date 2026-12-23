@@ -9,6 +9,7 @@ from itertools import groupby
 from pathlib import Path
 
 import psycopg
+from psycopg.conninfo import make_conninfo
 
 from . import catalogo, informe
 from .base_datos import BaseDatos, Servidor
@@ -19,6 +20,14 @@ from .prueba import probar
 from .seguimiento import ESTADOS, Seguimiento
 
 SITIOS = 5  # los que se enseñan de cada cambio sin --detalle
+
+
+def _servidor(x: argparse.ArgumentParser):
+    g = x.add_argument_group("servidor, con las mismas opciones que psql")
+    g.add_argument("-h", "--host", help="servidor o carpeta del socket (o PGHOST)")
+    g.add_argument("-p", "--port", help="puerto (o PGPORT)")
+    g.add_argument("-U", "--username", help="usuario (o PGUSER)")
+    return g
 
 
 def _argumentos() -> argparse.ArgumentParser:
@@ -34,10 +43,7 @@ def _argumentos() -> argparse.ArgumentParser:
         help="analiza un servidor completo, una base de datos o una carpeta de código",
         description="Sin opciones, analiza todas las bases del servidor local hasta la última versión conocida.",
     )
-    g = x.add_argument_group("servidor, con las mismas opciones que psql")
-    g.add_argument("-h", "--host", help="servidor o carpeta del socket (o PGHOST)")
-    g.add_argument("-p", "--port", help="puerto (o PGPORT)")
-    g.add_argument("-U", "--username", help="usuario (o PGUSER)")
+    g = _servidor(x)
     g.add_argument("-d", "--dbname", action="append", help="solo esta base; se puede repetir. Por defecto, todas")
     g = x.add_argument_group("qué analizar")
     g.add_argument("--a", type=int, help="versión de destino; por defecto, la última")
@@ -68,9 +74,11 @@ def _argumentos() -> argparse.ArgumentParser:
     x.add_argument("--proyecto", required=True)
     x.add_argument("--seguimiento", default=seg)
 
-    x = sub.add_parser("probar", help="carga el esquema en la versión de destino con Docker")
-    x.add_argument("--bd", default=bd)
-    x.add_argument("--a", type=int, required=True)
+    x = sub.add_parser("probar", add_help=False, help="carga el esquema en la versión de destino con Docker")
+    _servidor(x).add_argument("-d", "--dbname", help="base que se prueba")
+    x.add_argument("-?", "--help", action="help", help="enseña esta ayuda")
+    x.add_argument("--bd", default=bd, help="lo mismo, como dirección de conexión (o PGSALTO_BD)")
+    x.add_argument("--a", type=int, required=True, help="versión de destino")
     x.add_argument("--imagen", help="imagen de Docker; por defecto, postgres:VERSION")
     return p
 
@@ -184,8 +192,10 @@ def _marcar(o) -> int:
 
 
 def _probar(o) -> int:
+    if o.dbname:
+        o.bd = make_conninfo(dbname=o.dbname, host=o.host, port=o.port, user=o.username)
     if not o.bd:
-        raise ErrorPgsalto("Indica --bd o la variable PGSALTO_BD.")
+        raise ErrorPgsalto("Indica la base con -d, con --bd o con la variable PGSALTO_BD.")
     r = probar(o.bd, o.a, o.imagen)
     print(f"\nErrores al cargar el esquema en PostgreSQL {o.a}: {len(r.errores_carga)}")
     for e in r.errores_carga:

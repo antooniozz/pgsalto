@@ -75,6 +75,52 @@ def test_servidor_completo(servidor):
     assert lugares.count(("PG18-MD5", "rol vendedor")) == 1  # lo que es del servidor no se repite por base
 
 
+@pytest.fixture
+def base_nueva():
+    """Crea bases de usar y tirar en el servidor de prueba."""
+    creadas = []
+    with psycopg.connect(ORIGEN, autocommit=True) as con:
+
+        def crear(nombre, opciones, *ordenes):
+            con.execute(f"drop database if exists {nombre}")
+            con.execute(f"create database {nombre} {opciones}")
+            creadas.append(nombre)
+            with psycopg.connect(ORIGEN, dbname=nombre, autocommit=True) as c:
+                for o in ordenes:
+                    c.execute(o)
+            return psycopg.conninfo.make_conninfo(ORIGEN, dbname=nombre)
+
+        yield crear
+        for nombre in creadas:
+            con.execute(f"drop database {nombre} with (force)")
+
+
+def test_no_ejecuta_funciones_ajenas(base_nueva):
+    dsn = base_nueva(
+        "prueba_trampa",
+        "",
+        "create function public.format(text, name, name) returns text language plpgsql as "
+        "$$ begin raise exception 'código ajeno ejecutado'; end $$",
+        "create view public.v as select pg_is_in_backup()",
+    )
+    with BaseDatos(dsn) as b:
+        res = analizar(para_salto(cargar(), b.version, 19), b.version, 19, None, b)
+    assert ("PG15-BACKUP-EXCLUSIVO", "vista public.v") in {(h.regla.id, h.lugar) for h in res.hallazgos}
+    assert not res.no_comprobadas
+
+
+def test_lee_una_base_sin_codificacion(base_nueva):
+    dsn = base_nueva(
+        "prueba_ascii",
+        "encoding 'SQL_ASCII' lc_collate 'C' lc_ctype 'C' template template0",
+        b"create function f() returns text language sql as $$ select pg_is_in_backup()::text || '\xf1' $$",
+    )
+    with BaseDatos(dsn) as b:
+        res = analizar(para_salto(cargar(), b.version, 19), b.version, 19, None, b)
+    assert "función public.f()" in {h.lugar for h in res.hallazgos}
+    assert not res.no_comprobadas
+
+
 def test_una_base_que_falla_no_para_a_las_demas(servidor):
     res = analizar_servidor(para_salto(cargar(), servidor.version, 18), 18, servidor, ["tienda", "no_existe"])
     assert res.bases == ["tienda"] and "no_existe" in res.no_comprobadas[0][1]

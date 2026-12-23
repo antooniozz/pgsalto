@@ -126,9 +126,12 @@ def para_salto(catalogo: dict[int, list[Regla]], de: int, a: int) -> list[Regla]
     """Todas las reglas de las versiones que se cruzan: de 14 a 18 son la 15, 16, 17 y 18."""
     if a <= de:
         raise ErrorPgsalto(f"La versión de destino ({a}) debe ser mayor que la de origen ({de}).")
+    primera = min(filter(None, catalogo)) - 1
+    if de < primera:
+        raise ErrorPgsalto(f"pgsalto conoce los cambios desde la {primera}, y tu versión es la {de}.")
     faltan = [v for v in range(de + 1, a + 1) if v not in catalogo]
     if faltan:
-        disponibles = f"{min(filter(None, catalogo)) - 1} a {max(catalogo)}"
+        disponibles = f"{primera} a {max(catalogo)}"
         raise ErrorPgsalto(f"No hay catálogo para la versión {faltan}. Saltos disponibles: de {disponibles}.")
     # La versión 0 guarda lo que impide pg_upgrade en cualquier salto.
     return [r for v in (0, *range(de + 1, a + 1)) for r in catalogo.get(v, [])]

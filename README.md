@@ -103,6 +103,7 @@ Con `--seguimiento` guarda el progreso en PostgreSQL. Lo que desaparece en el si
 
 ## Seguridad
 
+- **No ejecuta código de tus bases**: solo busca funciones en el catálogo del sistema.
 - La base analizada se abre en **solo lectura**, con un máximo de 60 segundos por consulta y 5 de espera si algo está bloqueado.
 - `probar` no copia datos, solo el esquema. Lo carga en dos contenedores temporales que borra al terminar.
 - El informe incluye fragmentos de tu código y nombres de tus objetos. Tacha las contraseñas que reconoce, pero revísalo antes de compartirlo.
