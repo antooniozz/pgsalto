@@ -32,6 +32,16 @@ class Consulta:
 
 
 @dataclass(frozen=True)
+class Sustitucion:
+    """Un arreglo que se puede hacer solo, porque no cambia lo que hace el código."""
+
+    regex: re.Pattern
+    por: str
+    cabecera: bool = False  # actúa en los ajustes de la función, no en su cuerpo
+    salvo: re.Pattern | None = None
+
+
+@dataclass(frozen=True)
 class Regla:
     id: str
     version: int
@@ -45,6 +55,7 @@ class Regla:
     cuando: str = "antes"
     patrones: tuple[Patron, ...] = ()
     consultas: tuple[Consulta, ...] = ()
+    sustituciones: tuple[Sustitucion, ...] = ()
     condicion: Consulta | None = None
     condicion_motivo: str = ""
     excluir: Consulta | None = None  # lugares de la base donde los patrones no aplican

@@ -153,6 +153,10 @@ cambios:
     gravedad: alta
     cuando: a_la_vez
     confianza: probable
+    sustituir:
+      - patron: '\bblk_(read|write)_time\b'
+        por: 'shared_blk_\1_time'
+        salvo: '\bpg_stat_database\b|\bAS\s+"?blk_(read|write)_time\b|json'
     detectar:
       - patron: '\bblk_(read|write)_time\b'
         requiere: '\bpg_stat_statements\b'
@@ -171,6 +175,13 @@ cambios:
     gravedad: alta
     cuando: a_la_vez
     confianza: segura
+    sustituir:
+      - patron: '\bcolliculocale\b'
+        por: 'colllocale'
+        salvo: '\bAS\s+"?colliculocale\b|json'
+      - patron: '\bdaticulocale\b'
+        por: 'datlocale'
+        salvo: '\bAS\s+"?daticulocale\b|json'
     detectar:
       - patron: '\b(colliculocale|daticulocale)\b'
   - id: PG17-PROGRESO-VACUUM

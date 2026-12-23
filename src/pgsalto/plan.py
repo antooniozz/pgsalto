@@ -23,7 +23,7 @@ _CONTRIB = """plpgsql adminpack amcheck autoinc bloom bool_plperl bool_plperlu b
     postgres_fdw refint seg sslinfo tablefunc tcn tsm_system_rows tsm_system_time unaccent uuid-ossp xml2"""
 _GESTIONADOS = {"rds_superuser": "Amazon RDS", "azure_pg_admin": "Azure", "cloudsqlsuperuser": "Google Cloud SQL"}
 _ALTER = 'ALTER EXTENSION "{}" UPDATE'
-_ATOMICAS = """
+ATOMICAS = """
 select case p.prokind when 'p' then 'procedimiento ' else 'función ' end
        || format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.prosqlbody is not null and p.oid >= 16384"""
@@ -124,7 +124,7 @@ def leer_datos(s: Servidor, res: Resultado) -> Datos:
     for base in bases:
         with s.abrir(base) as b:
             if s.version >= 14:
-                d.atomicas |= {f"{base}{SEPARADOR}{f}" for (f,) in b.con.execute(_ATOMICAS)}
+                d.atomicas |= {f"{base}{SEPARADOR}{f}" for (f,) in b.con.execute(ATOMICAS)}
             d.extensiones += [(base, e) for (e,) in b.con.execute("select extname from pg_extension order by 1")]
     return d
 

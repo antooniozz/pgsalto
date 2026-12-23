@@ -7,11 +7,11 @@ from importlib.resources import files
 
 import yaml
 
-from .modelos import CONFIANZAS, GRAVEDADES, MOMENTOS, Consulta, ErrorPgsalto, Patron, Regla
+from .modelos import CONFIANZAS, GRAVEDADES, MOMENTOS, Consulta, ErrorPgsalto, Patron, Regla, Sustitucion
 
 GRUPOS = {"sql", "app", "shell", "conf"}
 _CLAVES = {"id", "titulo", "cambio", "arreglo", "gravedad", "confianza", "extra", "detectar"}
-_CLAVES |= {"condicion_bd", "excluir_bd", "cuando"}
+_CLAVES |= {"condicion_bd", "excluir_bd", "cuando", "sustituir"}
 _CLAVES_DETECTOR = {"patron", "consulta", "parametro", "en", "zona", "requiere", "salvo", "desde"}
 
 _SQL_PARAMETRO = """
@@ -86,6 +86,12 @@ def _regla(d: dict, version: int, fuente: str) -> Regla:
                 )
             )
     exigir(not d.get("detectar") or d.get("arreglo"), "una regla con detección necesita 'arreglo'")
+    sustituciones = []
+    for s in d.get("sustituir", []):
+        exigir({"patron", "por"} <= set(s) <= {"patron", "por", "cabecera", "salvo"}, "sustituir necesita patron y por")
+        sustituciones.append(
+            Sustitucion(_regex(s["patron"], ident), s["por"], s.get("cabecera", False), _regex(s.get("salvo"), ident))
+        )
     cond = d.get("condicion_bd")
     excl = d.get("excluir_bd")
     return Regla(
@@ -101,6 +107,7 @@ def _regla(d: dict, version: int, fuente: str) -> Regla:
         cuando=d.get("cuando", "antes"),
         patrones=tuple(patrones),
         consultas=tuple(consultas),
+        sustituciones=tuple(sustituciones),
         condicion=Consulta(cond["consulta"], cond.get("desde", 0)) if cond else None,
         condicion_motivo=cond["motivo"] if cond else "",
         excluir=Consulta(excl["consulta"], excl.get("desde", 0)) if excl else None,

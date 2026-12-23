@@ -79,6 +79,9 @@ cambios:
     arreglo: Usa factorial(n).
     gravedad: alta
     confianza: probable
+    sustituir:
+      - patron: '\bnumeric_fac(?=\s*\()'
+        por: 'factorial'
     detectar:
       - patron: '\bnumeric_fac\s*\('
       - patron: '(?<=[\w)])\s*!(?=\s*(?:[;,)]|FROM\b|AS\b))'

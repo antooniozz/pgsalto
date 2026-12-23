@@ -11,7 +11,7 @@ from pathlib import Path
 import psycopg
 from psycopg.conninfo import make_conninfo
 
-from . import catalogo, informe, plan
+from . import arreglar, catalogo, informe, plan
 from .base_datos import BaseDatos, Servidor
 from .codigo import leer
 from .modelos import GRAVEDADES, SEPARADOR, ErrorPgsalto, Resultado
@@ -64,6 +64,18 @@ def _argumentos() -> argparse.ArgumentParser:
     x.add_argument("--a", type=int, help="versión de destino; por defecto, la última")
     x.add_argument("--codigo", help="carpeta del proyecto")
     x.add_argument("--html", help="archivo donde guardarla para marcar los pasos; sin esto, la escribe en Markdown")
+    x.add_argument("-?", "--help", action="help", help="enseña esta ayuda")
+
+    x = sub.add_parser(
+        "arreglar", add_help=False, help="crea en tu repositorio las migraciones que corrigen funciones y procedimientos"
+    )
+    _servidor(x)
+    x.add_argument("-d", "--dbname", required=True, help="base de donde leer las funciones; mejor, una copia de producción")
+    x.add_argument("--a", type=int, help="versión de destino; por defecto, la última")
+    x.add_argument("--repo", required=True, help="carpeta del repositorio")
+    x.add_argument("--framework", choices=arreglar.FRAMEWORKS, help="por defecto lo reconoce por el repositorio")
+    x.add_argument("--con-claves", action="store_true", help="incluye también las funciones con contraseñas escritas")
+    x.add_argument("--conexion", help="conexión de Laravel donde van las migraciones, si no es la principal")
     x.add_argument("-?", "--help", action="help", help="enseña esta ayuda")
 
     x = sub.add_parser("cambios", help="lista los cambios entre dos versiones")
@@ -193,6 +205,27 @@ def _plan(o) -> int:
     return 0
 
 
+def _arreglar(o) -> int:
+    cat = catalogo.cargar()
+    a = o.a or max(cat)
+    with Servidor(host=o.host, port=o.port, user=o.username) as s, s.abrir(o.dbname) as b:
+        res = analizar(catalogo.para_salto(cat, b.version, a), b.version, a, None, b)
+        r = arreglar.preparar(res, b, o.con_claves)
+    repo = Path(o.repo)
+    creadas, repetidas, lista = arreglar.escribir(r, repo, o.framework, o.conexion)
+    for al_subir, titulo in ((False, "Para desplegar ya"), (True, f"Para el día de la subida a PostgreSQL {a}")):
+        if grupo := [(m, ruta) for m, ruta in creadas if m.al_subir == al_subir]:
+            print(f"\n{titulo}")
+            for m, ruta in grupo:
+                print(f"  {m.lugar}: {', '.join(x.titulo for x in m.reglas)}\n    {ruta.relative_to(repo).as_posix()}")
+    print(f"\nMigraciones creadas: {len(creadas)}." + (f" Ya estaban: {repetidas}." if repetidas else ""))
+    if lista:
+        print(f"Por revisar a mano: {len(r.pendientes)}, en {lista.relative_to(repo).as_posix()}")
+    if r.con_clave:
+        print(f"Sin migración, porque llevan una contraseña escrita que acabaría en el repositorio: {', '.join(r.con_clave)}")
+    return 0
+
+
 def _cambios(o) -> int:
     for r in catalogo.para_salto(catalogo.cargar(), o.de, o.a):
         print(f"{r.version}  {'automática' if r.automatica else 'manual    '}  {r.gravedad:5}  {r.titulo}")
@@ -243,9 +276,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if o.orden in ("estado", "marcar") and not o.seguimiento:
             raise ErrorPgsalto("Indica --seguimiento o la variable PGSALTO_SEGUIMIENTO.")
-        return {"analizar": _analizar, "plan": _plan, "cambios": _cambios, "estado": _estado, "marcar": _marcar, "probar": _probar}[
-            o.orden
-        ](o)
+        ordenes = {"analizar": _analizar, "plan": _plan, "arreglar": _arreglar, "probar": _probar}
+        ordenes |= {"cambios": _cambios, "estado": _estado, "marcar": _marcar}
+        return ordenes[o.orden](o)
     except (ErrorPgsalto, psycopg.Error, OSError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2

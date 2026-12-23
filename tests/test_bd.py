@@ -6,7 +6,7 @@ import os
 import psycopg
 import pytest
 
-from pgsalto import informe, plan
+from pgsalto import arreglar, informe, plan
 from pgsalto.base_datos import BaseDatos, Servidor
 from pgsalto.catalogo import cargar, para_salto
 from pgsalto.cli import main
@@ -192,3 +192,25 @@ def test_seguimiento(tmp_path):
             s.con.rollback()
             s.con.execute("delete from pgsalto.proyectos where nombre = 'prueba-automatica'")
             s.con.commit()
+
+
+def test_arreglar(base_nueva):
+    dsn = base_nueva(
+        "arreglos", "",
+        "create function sencilla() returns int language plpgsql as 'begin if 1=1and true then return 1; end if; end'",
+        "create function a_medias() returns float8 language plpgsql as "
+        "'begin if 1=1and true then return (select sum(blk_read_time) from pg_stat_statements); end if; end'",
+        "create function dudosa() returns bigint language plpgsql as "
+        "'begin return (select checkpoints_timed from pg_stat_bgwriter); end'",
+        "create function secreta() returns int language plpgsql as "
+        "$$declare password text := 'x1'; begin if 1=1and true then return 1; end if; end$$",
+    )  # fmt: skip
+    with BaseDatos(dsn) as b:
+        r = arreglar.preparar(analizar(para_salto(cargar(), b.version, 19), b.version, 19, None, b), b)
+    assert [(m.nombre, m.al_subir) for m in r.migraciones] == [
+        ("public_a_medias", False), ("public_sencilla", False), ("public_a_medias", True)
+    ]  # fmt: skip
+    primera, _, segunda = r.migraciones
+    assert segunda.viejo == primera.nuevo and "1=1 and" in segunda.nuevo and "shared_blk_read_time" in segunda.nuevo
+    assert r.con_clave == ["función public.secreta()"]
+    assert {h.lugar for h in r.pendientes} == {"función public.dudosa()", "función public.secreta()"}

@@ -66,6 +66,9 @@ cambios:
     gravedad: alta
     cuando: a_la_vez
     confianza: segura
+    sustituir:
+      - patron: '\bforce_parallel_mode\b'
+        por: 'debug_parallel_query'
     detectar:
       - parametro: [force_parallel_mode]
   - id: PG16-VISTAS-ON-SELECT

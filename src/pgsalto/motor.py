@@ -36,7 +36,7 @@ _DEL_SERVIDOR = ("servidor", "rol", "parámetro ", "base de datos", "tablespace"
 _ESCAPE = re.compile(r"(?<!\\)\\[nrt]")  # \n, \r y \t escritos dentro de una cadena
 
 
-class _Texto:
+class Texto:
     """Un texto con sus vistas ya calculadas, para no repetir el trabajo en cada regla."""
 
     def __init__(self, fuente: Fuente):
@@ -134,14 +134,14 @@ def analizar(
     reglas: list[Regla], de: int, a: int, codigo: Iterable[Fuente] | None = None, bd: BaseDatos | None = None
 ) -> Resultado:
     res = Resultado(de, a, reglas=reglas)
-    textos: list[_Texto] = []
+    textos: list[Texto] = []
     if bd:
         objetos = bd.objetos()
         res.origenes.add("bd")
         res.objetos = len(objetos)
-        textos += map(_Texto, objetos)
+        textos += map(Texto, objetos)
     if codigo is not None:
-        archivos = [_Texto(f) for f in codigo]
+        archivos = [Texto(f) for f in codigo]
         res.origenes.add("codigo")
         res.archivos = len(archivos)
         textos += archivos

@@ -125,6 +125,11 @@ cambios:
           and not exists (select 1 from propia o where o.oid <> f.oid and strpos(f.cuerpo, o.nombre || '(') > 0)
           and (cuerpo !~ '\m(delete|update|merge|truncate)\M' or not exists (
             select 1 from afectada a join pg_class c on c.oid = a.oid where strpos(f.cuerpo, lower(c.relname)) > 0))
+    sustituir:
+      - patron: '\bforeign_key_violation\b(?=(?:\s+OR\s+[^;]*?)?\s+THEN\b)'
+        por: 'foreign_key_violation OR restrict_violation'
+      - patron: '\bSQLSTATE\s+''23503''(?=(?:\s+OR\s+[^;]*?)?\s+THEN\b)'
+        por: 'SQLSTATE ''23503'' OR SQLSTATE ''23001'''
     detectar:
       - patron: '\b23503\b|\bforeign_key_violation\b|\bviolates\s+foreign\s+key\s+constraint\b'
         salvo: '\b23001\b|\brestrict_violation\b|\bviolates\s+RESTRICT\b'
@@ -361,9 +366,11 @@ cambios:
     cambio: La vista pg_timezone_abbrevs se mantiene.
     arreglo: Quita los paréntesis y usa la vista.
     gravedad: alta
-    cuando: a_la_vez
     confianza: segura
     extra: true
+    sustituir:
+      - patron: '(\b(?:FROM|JOIN)\s+(?:pg_catalog\s*\.\s*)?pg_timezone_abbrevs)\s*\(\s*\)'
+        por: '\1'
     detectar:
       - patron: '\bpg_timezone_abbrevs\s*\('
   - id: PG18-STRIP-NULLS-FIRMA

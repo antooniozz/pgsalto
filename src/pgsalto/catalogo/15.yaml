@@ -74,6 +74,9 @@ cambios:
     arreglo: Separa el número y la palabra con un espacio.
     gravedad: alta
     confianza: segura
+    sustituir:
+      - patron: '(?<![\w.$"%])(\d+)(?!e[+-]?\d)(?=[a-z_])'
+        por: '\1 '
     detectar:
       - patron: '(?<![\w.$"%])\d+(?!e[+-]?\d)[a-z_]\w*'
         en: [sql]
@@ -275,6 +278,11 @@ cambios:
     gravedad: alta
     confianza: probable
     extra: true
+    sustituir:
+      - patron: '(\|\|\s*(?:\w+\.)?(relkind|relpersistence|relreplident|contype|confupdtype|confdeltype|confmatchtype|prokind|provolatile|proparallel|typtype|typcategory|typalign|typstorage|tgenabled|attidentity|attgenerated|attstorage|deptype|polcmd|castcontext|castmethod|ev_type|ev_enabled|evtenabled|partstrat|defaclobjtype))\b(?!\s*(?:::|\())'
+        por: '\1::text'
+      - patron: '(?<![\w:.])(?<!\|\|)(?<!\|\| )((?:\w+\.)?(relkind|relpersistence|relreplident|contype|confupdtype|confdeltype|confmatchtype|prokind|provolatile|proparallel|typtype|typcategory|typalign|typstorage|tgenabled|attidentity|attgenerated|attstorage|deptype|polcmd|castcontext|castmethod|ev_type|ev_enabled|evtenabled|partstrat|defaclobjtype))(?=\s*\|\|)'
+        por: '\1::text'
     detectar:
       - patron: '\|\|\s*(?:\w+\.)?(relkind|relpersistence|relreplident|contype|confupdtype|confdeltype|confmatchtype|prokind|provolatile|proparallel|typtype|typcategory|typalign|typstorage|tgenabled|attidentity|attgenerated|attstorage|deptype|polcmd|castcontext|castmethod|ev_type|ev_enabled|evtenabled|partstrat|defaclobjtype)\b(?!\s*(?:::|\())|(?<![\w:])(?:\w+\.)?(relkind|relpersistence|relreplident|contype|confupdtype|confdeltype|confmatchtype|prokind|provolatile|proparallel|typtype|typcategory|typalign|typstorage|tgenabled|attidentity|attgenerated|attstorage|deptype|polcmd|castcontext|castmethod|ev_type|ev_enabled|evtenabled|partstrat|defaclobjtype)\s*\|\|'
         requiere: '\bpg_(class|constraint|proc|type|trigger|attribute|depend|policy|cast|rewrite|event_trigger|partitioned_table|default_acl)\b'
