@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan de {{ nombre }}: PostgreSQL {{ res.de }} a {{ res.a }}</title>
+<style>
+{{ estilo }}
+.estado { background:var(--panel); border:1px solid var(--linea); border-radius:10px; padding:16px 20px; margin:24px 0 8px }
+.estado strong { display:block } progress { width:100%; height:10px; accent-color:var(--acento); margin-top:12px }
+.aviso { color:var(--media) }
+.paso { display:grid; grid-template-columns:24px minmax(0,1fr); gap:0 12px; background:var(--panel); border:1px solid var(--linea);
+  border-radius:10px; padding:16px 20px; margin:10px 0 }
+.paso input { width:20px; height:20px; margin:2px 0; accent-color:var(--acento) } .paso label { font-weight:600; cursor:pointer }
+.paso > div { grid-column:2 } .paso:has(:checked) { opacity:.6 } .paso:has(:checked) label { text-decoration:line-through }
+.paso ul { margin:8px 0 0; padding-left:20px; overflow-wrap:anywhere } .orden { position:relative }
+.orden button { position:absolute; top:6px; right:6px; font:inherit; font-size:.8rem; color:var(--texto); background:var(--panel);
+  border:1px solid var(--linea); border-radius:6px; padding:3px 9px; cursor:pointer }
+.orden code { padding-right:84px }
+@media print { .orden button, progress { display:none } .paso { break-inside:avoid } }
+</style>
+</head>
+<body>
+<main>
+<h1>De PostgreSQL {{ res.de }} a {{ res.a }}</h1>
+<p class="suave">Plan de {{ nombre }}, {{ fecha }}.</p>
+<div class="estado">
+<strong class="{{ 'alta' if bloqueado else '' }}">{{ resumen }}</strong>
+<span class="suave" id="cuenta"></span>
+<progress id="avance" value="0" max="1" aria-label="Pasos hechos"></progress>
+</div>
+{% for x in avisos %}<p class="aviso">{{ x }}</p>{% endfor %}
+{% for f in fases %}
+{% set nf = loop.index %}
+<h2>{{ f.titulo }}</h2>
+{% if not f.pasos %}<p class="suave">Nada que hacer.</p>{% elif f.nota %}<p class="suave">{{ f.nota }}</p>{% endif %}
+{% for p in f.pasos %}
+{% set id = 'p%d-%d' % (nf, loop.index) %}
+<div class="paso">
+<input type="checkbox" id="{{ id }}" data-clave="{{ nf }}|{{ p.titulo }}"><label for="{{ id }}">{{ p.titulo }}</label>
+<div>
+{% if p.texto %}<p>{{ p.texto }}</p>{% endif %}
+{% if p.sitios %}<ul>{% for s in p.sitios %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+{% for o in p.ordenes %}<div class="orden"><pre><code>{{ o }}</code></pre><button type="button">Copiar</button></div>{% endfor %}
+</div>
+</div>
+{% endfor %}
+{% endfor %}
+</main>
+<script>
+// Lo marcado se guarda en este navegador.
+const base = 'pgsalto|' + document.title + '|', cajas = [...document.querySelectorAll('.paso input')];
+const pintar = () => {
+  const n = cajas.filter(c => c.checked).length;
+  cuenta.textContent = `${n} de ${cajas.length} pasos hechos`; avance.max = cajas.length || 1; avance.value = n;
+};
+cajas.forEach(c => {
+  try { c.checked = localStorage.getItem(base + c.dataset.clave) === '1'; } catch {}
+  c.addEventListener('change', () => {
+    try { localStorage.setItem(base + c.dataset.clave, c.checked ? '1' : '0'); } catch {}
+    pintar();
+  });
+});
+pintar();
+document.querySelectorAll('.orden button').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copiado'; }
+  catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = 'Seleccionado'; }
+  setTimeout(() => b.textContent = 'Copiar', 1500);
+}));
+</script>
+</body>
+</html>

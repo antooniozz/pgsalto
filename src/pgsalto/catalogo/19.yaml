@@ -34,6 +34,7 @@ cambios:
     cambio: No se puede desactivar, y escape_string_warning desaparece. Un volcado hecho con el valor off no se cargará bien, y pg_upgrade se para si un rol, una base o una función fijan alguno de los dos.
     arreglo: Quita ambos parámetros y usa E'...' en las cadenas con barras invertidas.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - patron: "\\bstandard_conforming_strings\\b(\"?\\s*(=|\\bTO\\b)|'+\\s*,)\\s*'*(off?|f(alse)?|no?|0)\\b"
@@ -51,6 +52,7 @@ cambios:
     cambio: pg_upgrade rechaza el clúster si hay alguno.
     arreglo: Cambia el nombre antes de subir.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - consulta: |
@@ -64,6 +66,7 @@ cambios:
     cambio: Pueden omitir filas que deberían salir. pg_upgrade rechaza el clúster si existen.
     arreglo: Elimínalos antes de subir y créalos después con la clase inet_ops de GiST.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - consulta: |
@@ -103,6 +106,7 @@ cambios:
     cambio: Pasa de 64 a 128 por defecto. Un valor fijado a mano debe duplicarse para tener la misma capacidad.
     arreglo: Duplica tu valor actual.
     gravedad: media
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - parametro: [max_locks_per_transaction]
@@ -111,6 +115,7 @@ cambios:
     cambio: Lo sustituyen cuatro parámetros. Si sigue en la configuración, el servidor no arranca.
     arreglo: Quítalo y revisa los nuevos parámetros io_*_workers en la documentación.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - parametro: [io_workers]
@@ -119,6 +124,7 @@ cambios:
     cambio: Las consultas analíticas grandes pueden ir más lentas si dependían de él.
     arreglo: Mide tus consultas pesadas y activa jit = on si lo necesitas.
     gravedad: info
+    cuando: despues
     detectar:
       - consulta: select 'servidor', 'jit = on en la versión actual' where current_setting('jit') = 'on'
       - patron: '\bSHOW\s+jit\b|\bcurrent_setting\s*\(\s*''+jit'''
@@ -130,6 +136,7 @@ cambios:
     cambio: Pasa a sync_table_error_count.
     arreglo: Cambia el nombre.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - patron: '\bsync_error_count\b'
@@ -140,6 +147,7 @@ cambios:
     cambio: El tipo BUFFERPIN (BufferPin en pg_stat_activity) pasa a BUFFER, y el evento BufferPin a BufferCleanup.
     arreglo: Actualiza las consultas de monitorización.
     gravedad: media
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - patron: '\bBufferPin\b'
@@ -148,6 +156,7 @@ cambios:
     cambio: Lo sustituyen BufferShared, BufferShareExclusive y BufferExclusive.
     arreglo: Actualiza las consultas de monitorización.
     gravedad: media
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - patron: '\bBufferContent\b'
@@ -170,6 +179,7 @@ cambios:
     cambio: Con ICU o builtin pueden cambiar los resultados de la búsqueda de texto y de pg_trgm.
     arreglo: Después de pg_upgrade, reindexa esos índices y vuelve a calcular los tsvector guardados.
     gravedad: media
+    cuando: despues
     confianza: probable
     detectar:
       - consulta: |
@@ -183,6 +193,7 @@ cambios:
     cambio: Cambia el resultado de soundex(), metaphone(), difference() y dmetaphone() con acentos y eñes.
     arreglo: Reindexa los índices que las usen y compara resultados con nombres acentuados.
     gravedad: baja
+    cuando: despues
     confianza: probable
     detectar:
       - patron: '\b(soundex|metaphone|dmetaphone|dmetaphone_alt|difference)\s*\('
@@ -192,6 +203,7 @@ cambios:
     cambio: Las bases que la usen deben volcarse y restaurarse con otra.
     arreglo: Restaura en una base UTF8.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - patron: '\bMULE_INTERNAL\b|\b(mic_to_\w+|\w+_to_mic)\s*\('
@@ -203,6 +215,7 @@ cambios:
     cambio: PostgreSQL ya trae las dos. Crearlas da error, así que pg_upgrade y la restauración de un volcado se paran.
     arreglo: Borra la conversión con DROP CAST antes de subir. Comprueba que la tuya da los mismos bytes que la integrada.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:
@@ -263,6 +276,7 @@ cambios:
     cambio: El lematizador neerlandés es otro, y cambian algunas palabras en alemán, español, francés, inglés, lituano, noruego, sueco y turco. pg_upgrade conserva las raíces antiguas, así que hay búsquedas que dejan de encontrar filas.
     arreglo: Después de subir, reindexa los índices, refresca las vistas materializadas y vuelve a calcular los tsvector guardados.
     gravedad: media
+    cuando: despues
     confianza: probable
     extra: true
     detectar:
@@ -295,6 +309,7 @@ cambios:
     cambio: Cambian las raíces de muchas palabras. El algoritmo anterior sigue disponible como dutch_porter.
     arreglo: Compara resultados de búsqueda. Para conservar los de antes, crea un diccionario snowball con language = dutch_porter.
     gravedad: baja
+    cuando: despues
     confianza: probable
     extra: true
     detectar:
@@ -308,6 +323,7 @@ cambios:
     cambio: Solo se aplica a lo que se escriba después de subir. Lo ya guardado sigue en pglz y se lee igual.
     arreglo: No hace falta nada. Si algún programa espera pglz, fija default_toast_compression = pglz.
     gravedad: info
+    cuando: despues
     confianza: segura
     extra: true
     detectar:
@@ -321,6 +337,7 @@ cambios:
     cambio: El registro anota cada espera por un bloqueo que pase de deadlock_timeout. Puede crecer más de lo habitual.
     arreglo: Vigila el tamaño del registro, o pon log_lock_waits = off.
     gravedad: info
+    cuando: despues
     confianza: segura
     extra: true
     detectar:
@@ -332,6 +349,7 @@ cambios:
     cambio: Las palabras acabadas en -cion sin tilde se reducen más. Por ejemplo, facturacion pasa de facturacion a factur. Es muy habitual si quitas las tildes antes de buscar. Las búsquedas dejan de coincidir con los tsvector guardados.
     arreglo: Después de subir, vuelve a calcular los tsvector guardados y reindexa. Hasta entonces, algunas búsquedas no encontrarán filas.
     gravedad: baja
+    cuando: despues
     confianza: probable
     extra: true
     detectar:

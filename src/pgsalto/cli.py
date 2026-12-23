@@ -11,7 +11,7 @@ from pathlib import Path
 import psycopg
 from psycopg.conninfo import make_conninfo
 
-from . import catalogo, informe
+from . import catalogo, informe, plan
 from .base_datos import BaseDatos, Servidor
 from .codigo import leer
 from .modelos import GRAVEDADES, SEPARADOR, ErrorPgsalto, Resultado
@@ -58,6 +58,13 @@ def _argumentos() -> argparse.ArgumentParser:
     g.add_argument("--proyecto", help="nombre para el informe y el seguimiento")
     g.add_argument("--seguimiento", default=seg, help="conexión donde guardar el progreso (o PGSALTO_SEGUIMIENTO)")
     g.add_argument("-?", "--help", action="help", help="enseña esta ayuda")
+
+    x = sub.add_parser("plan", add_help=False, help="crea la guía para subir un servidor, con sus comandos")
+    _servidor(x)
+    x.add_argument("--a", type=int, help="versión de destino; por defecto, la última")
+    x.add_argument("--codigo", help="carpeta del proyecto")
+    x.add_argument("--html", help="archivo donde guardarla para marcar los pasos; sin esto, la escribe en Markdown")
+    x.add_argument("-?", "--help", action="help", help="enseña esta ayuda")
 
     x = sub.add_parser("cambios", help="lista los cambios entre dos versiones")
     x.add_argument("--de", type=int, required=True)
@@ -168,6 +175,24 @@ def _analizar(o) -> int:
     return int(any(GRAVEDADES.index(h.regla.gravedad) <= limite for h in res.hallazgos if h.estado == "pendiente"))
 
 
+def _plan(o) -> int:
+    cat = catalogo.cargar()
+    a = o.a or max(cat)
+    no_leidos: dict[str, str] = {}
+    with Servidor(host=o.host, port=o.port, user=o.username) as s:
+        reglas = catalogo.para_salto(cat, s.version, a)
+        res = analizar_servidor(reglas, a, s, None, leer(o.codigo, no_leidos) if o.codigo else None)
+        datos = plan.leer_datos(s, res)
+    res.no_comprobadas += [(None, f"{lugar}: no se ha leído ({motivo})") for lugar, motivo in no_leidos.items()]
+    fases = plan.crear(res, datos)
+    if not o.html:
+        print(plan.markdown(res, s.nombre, datos, fases))
+        return 0
+    Path(o.html).write_text(plan.html(res, s.nombre, datos, fases), encoding="utf-8")
+    print(f"{plan.resumen(datos, res, fases)}\nPlan: {o.html}")
+    return 0
+
+
 def _cambios(o) -> int:
     for r in catalogo.para_salto(catalogo.cargar(), o.de, o.a):
         print(f"{r.version}  {'automática' if r.automatica else 'manual    '}  {r.gravedad:5}  {r.titulo}")
@@ -218,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if o.orden in ("estado", "marcar") and not o.seguimiento:
             raise ErrorPgsalto("Indica --seguimiento o la variable PGSALTO_SEGUIMIENTO.")
-        return {"analizar": _analizar, "cambios": _cambios, "estado": _estado, "marcar": _marcar, "probar": _probar}[
+        return {"analizar": _analizar, "plan": _plan, "cambios": _cambios, "estado": _estado, "marcar": _marcar, "probar": _probar}[
             o.orden
         ](o)
     except (ErrorPgsalto, psycopg.Error, OSError) as e:

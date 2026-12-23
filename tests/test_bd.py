@@ -6,7 +6,7 @@ import os
 import psycopg
 import pytest
 
-from pgsalto import informe
+from pgsalto import informe, plan
 from pgsalto.base_datos import BaseDatos, Servidor
 from pgsalto.catalogo import cargar, para_salto
 from pgsalto.cli import main
@@ -73,6 +73,15 @@ def test_servidor_completo(servidor):
     assert res.bases == ["postgres", "template1", "tienda"] and not res.no_comprobadas
     assert ("PG17-BGWRITER", "tienda » vista tienda.salud") in lugares
     assert lugares.count(("PG18-MD5", "rol vendedor")) == 1  # lo que es del servidor no se repite por base
+
+
+def test_plan(servidor):
+    res = analizar_servidor(para_salto(cargar(), servidor.version, 19), 19, servidor)
+    d = plan.leer_datos(servidor, res)
+    assert not d.sin_permiso and d.superusuario == "postgres" and ("tienda", "adminpack") in d.extensiones
+    assert "tienda » vista tienda.salud" in {s.split(",")[0] for p in plan.crear(res, d)[0].pasos for s in p.sitios}
+    # Los ajustes son los de los archivos, no los que pgsalto fija en su propia conexión.
+    assert "statement_timeout" not in {n for n, _, _ in d.ajustes} and ("max_connections", "100", True) in d.ajustes
 
 
 @pytest.fixture

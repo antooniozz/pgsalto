@@ -17,6 +17,7 @@ cambios:
     cambio: Pasan a llamarse pg_backup_start() y pg_backup_stop(), sin modo exclusivo. pg_backup_start_time() y pg_is_in_backup() se eliminan.
     arreglo: Usa pg_backup_start() y pg_backup_stop() en la misma sesión y guarda el backup_label que devuelve la segunda. Mejor aún, pg_basebackup.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - patron: '(?:(?<![\w."])|\bpg_catalog"?\s*\.\s*)"?\b(pg_start_backup|pg_stop_backup|pg_backup_start_time|pg_is_in_backup)\b'
@@ -29,6 +30,7 @@ cambios:
     cambio: Python 2 ya no está soportado.
     arreglo: Pasa las funciones a plpython3u y revisa la sintaxis de Python 2.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - patron: '(?:\b|_)plpython2?u\b'
@@ -102,6 +104,7 @@ cambios:
     cambio: No se pueden crear índices que dependan del texto de un interval.
     arreglo: Indexa el interval directamente o un número, como extract(epoch from x).
     gravedad: alta
+    cuando: bloquea
     confianza: probable
     detectar:
       - consulta: |

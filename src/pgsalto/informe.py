@@ -6,18 +6,22 @@ from datetime import datetime
 from importlib.resources import files
 from itertools import groupby
 
-from jinja2 import Environment
+from jinja2 import Environment, Template
+from markupsafe import Markup
 
 from .modelos import GRAVEDADES, Resultado
 
 
+def plantilla(nombre: str) -> Template:
+    leer = {n: (files("pgsalto") / n).read_text(encoding="utf-8") for n in (nombre, "estilo.css")}
+    entorno = Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True)
+    return entorno.from_string(leer[nombre], globals={"estilo": Markup(leer["estilo.css"])})
+
+
 def html(res: Resultado, proyecto: str) -> str:
-    plantilla = Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True).from_string(
-        (files("pgsalto") / "informe.html").read_text(encoding="utf-8")
-    )
     abiertos = [h for h in res.hallazgos if h.estado == "pendiente"]
     cuenta = Counter(h.regla.gravedad for h in abiertos)
-    return plantilla.render(
+    return plantilla("informe.html").render(
         res=res,
         proyecto=proyecto,
         fecha=datetime.now().strftime("%d/%m/%Y %H:%M"),

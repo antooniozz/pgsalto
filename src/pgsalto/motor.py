@@ -117,10 +117,10 @@ class _Texto:
                     continue
             vistas.add(linea)
             en_cadena = self.grupo == "sql" and pos < len(self.clases) and self.clases[pos] == CADENA
-            yield linea, _tapar(self.lineas[linea - 1].strip())[:200], en_cadena
+            yield linea, tapar(self.lineas[linea - 1].strip())[:200], en_cadena
 
 
-def _tapar(texto: str) -> str:
+def tapar(texto: str) -> str:
     return _CLAVE_EN_URL.sub(r"\1***", _SECRETO.sub(r"\1***", texto))
 
 

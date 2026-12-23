@@ -20,7 +20,7 @@ pgsalto = "pgsalto.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pgsalto = ["catalogo/*.yaml", "*.html", "*.sql"]
+pgsalto = ["catalogo/*.yaml", "*.html", "*.css", "*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

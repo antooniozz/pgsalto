@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 
 GRAVEDADES = ("alta", "media", "baja", "info")
 SEPARADOR = " » "  # entre la base de datos y el objeto, al analizar un servidor completo
+# Cuándo se arregla: antes de subir, porque impide subir, a la vez que se sube, después, o el propio plan.
+MOMENTOS = ("antes", "bloquea", "a_la_vez", "despues", "dia")
 CONFIANZAS = ("segura", "probable", "revisar")
 
 
@@ -40,6 +42,7 @@ class Regla:
     confianza: str = "revisar"
     arreglo: str = ""
     extra: bool = False
+    cuando: str = "antes"
     patrones: tuple[Patron, ...] = ()
     consultas: tuple[Consulta, ...] = ()
     condicion: Consulta | None = None

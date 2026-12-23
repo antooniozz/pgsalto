@@ -6,6 +6,7 @@ cambios:
     cambio: pg_upgrade exige que el clúster viejo y el nuevo coincidan.
     arreglo: Crea el clúster nuevo con initdb --no-data-checksums, o activa antes las sumas en el viejo con pg_checksums --enable (con el servidor parado).
     gravedad: alta
+    cuando: dia
     confianza: segura
     detectar:
       - consulta: |
@@ -153,6 +154,7 @@ cambios:
     cambio: La sustituye path.
     arreglo: Usa path.
     gravedad: alta
+    cuando: a_la_vez
     confianza: probable
     detectar:
       - patron: '\bparent\b'
@@ -162,6 +164,7 @@ cambios:
     cambio: Antes empezaban en 0.
     arreglo: Suma 1 en las comparaciones con level.
     gravedad: media
+    cuando: a_la_vez
     confianza: probable
     detectar:
       - patron: '\blevel\b'
@@ -171,6 +174,7 @@ cambios:
     cambio: Con ICU o builtin puede variar el resultado de la búsqueda de texto y de pg_trgm.
     arreglo: Después de pg_upgrade, reindexa los índices de texto y pg_trgm.
     gravedad: media
+    cuando: despues
     confianza: probable
     detectar:
       - consulta: |
@@ -184,6 +188,7 @@ cambios:
     cambio: La sustituyen read_bytes, write_bytes y extend_bytes.
     arreglo: Usa las columnas nuevas en lugar de multiplicar por op_bytes.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     extra: true
     detectar:
@@ -194,6 +199,7 @@ cambios:
     cambio: Desaparecen wal_write, wal_sync, wal_write_time y wal_sync_time.
     arreglo: Consulta pg_stat_io con object = 'wal'.
     gravedad: alta
+    cuando: a_la_vez
     confianza: probable
     extra: true
     detectar:
@@ -289,6 +295,7 @@ cambios:
     cambio: Desde la 18 la restricción se hereda siempre. pg_upgrade se niega a actualizar.
     arreglo: Rellena los nulos y ejecuta ALTER TABLE hija ALTER COLUMN columna SET NOT NULL antes de subir.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:
@@ -305,6 +312,7 @@ cambios:
     cambio: Si una de las dos columnas usa una colación no determinista, la otra debe usar la misma. La clave no se puede recrear y pg_upgrade falla.
     arreglo: Pon la misma colación en las dos columnas, o quita la clave antes de subir.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:
@@ -353,6 +361,7 @@ cambios:
     cambio: La vista pg_timezone_abbrevs se mantiene.
     arreglo: Quita los paréntesis y usa la vista.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     extra: true
     detectar:
@@ -362,6 +371,7 @@ cambios:
     cambio: Las llamadas normales no cambian. La firma con un solo tipo, como jsonb_strip_nulls(jsonb), ya no existe para regprocedure, GRANT o ALTER FUNCTION.
     arreglo: Usa la firma jsonb_strip_nulls(jsonb, boolean), o busca la función por su nombre.
     gravedad: media
+    cuando: a_la_vez
     confianza: probable
     extra: true
     detectar:
@@ -425,6 +435,7 @@ cambios:
     cambio: Pasan a valer 16 por defecto. Antes eran 1 y 10.
     arreglo: Revisa el código que decide según ese valor.
     gravedad: baja
+    cuando: despues
     extra: true
     detectar:
       - patron: "\\b(?:current_setting\\s*\\(\\s*'|SHOW\\s+)(?:effective|maintenance)_io_concurrency\\b"
@@ -433,6 +444,7 @@ cambios:
     cambio: Snowball se actualiza y algunas palabras dan otra raíz. Por ejemplo, added pasa de ad a add. Los tsvector guardados y los índices conservan la antigua. Las notas oficiales no lo dicen.
     arreglo: Después de subir, reindexa los índices de texto y vuelve a calcular los tsvector guardados en esos idiomas.
     gravedad: baja
+    cuando: despues
     confianza: probable
     extra: true
     detectar:
@@ -443,6 +455,7 @@ cambios:
     cambio: "Las reglas de la extensión se amplían: 2º pasa a ser 2o y 1ª pasa a ser 1a. Antes se quedaban igual."
     arreglo: Reindexa lo que use unaccent(), vuelve a calcular los textos guardados y revisa las comparaciones con º y ª.
     gravedad: baja
+    cuando: despues
     confianza: probable
     extra: true
     detectar:

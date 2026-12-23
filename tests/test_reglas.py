@@ -5,7 +5,7 @@ import yaml
 
 from pgsalto.catalogo import cargar, para_salto
 from pgsalto.modelos import ErrorPgsalto, Fuente
-from pgsalto.motor import _tapar, analizar
+from pgsalto.motor import analizar, tapar
 
 CATALOGO = cargar()
 REGLAS = {r.id: r for rs in CATALOGO.values() for r in rs}
@@ -169,9 +169,9 @@ def test_un_parametro_se_detecta_por_su_uso(sql, avisa):
     ],
 )
 def test_las_contrasenas_no_salen_en_el_informe(texto):
-    assert "S3creta" not in _tapar(texto) and "***" in _tapar(texto)
+    assert "S3creta" not in tapar(texto) and "***" in tapar(texto)
 
 
-def test_tapar_no_toca_lo_demas():
+def testtapar_no_toca_lo_demas():
     for texto in ("password_encryption = md5", "password = p_clave", "password text not null"):
-        assert _tapar(texto) == texto
+        assert tapar(texto) == texto

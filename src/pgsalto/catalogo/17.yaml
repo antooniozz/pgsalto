@@ -77,6 +77,7 @@ cambios:
     cambio: Si está instalada, impide actualizar. Solo la usaba pgAdmin III. Desaparecen también sus funciones, como pg_file_write() y pg_file_unlink().
     arreglo: DROP EXTENSION adminpack; antes de subir. Para escribir archivos, usa COPY ... TO o un programa externo.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - patron: '\badminpack\b'
@@ -121,6 +122,7 @@ cambios:
     cambio: Falla el código que compare esos textos.
     arreglo: Revisa las comparaciones con la columna modes.
     gravedad: media
+    cuando: a_la_vez
     detectar:
       - patron: '\bpgrowlocks\s*\('
   - id: PG17-BGWRITER
@@ -128,6 +130,7 @@ cambios:
     cambio: La información está en pg_stat_io.
     arreglo: Consulta pg_stat_io.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - patron: '\bbuffers_backend(_fsync)?\b'
@@ -137,6 +140,7 @@ cambios:
     cambio: pg_stat_bgwriter pierde checkpoints_timed, checkpoints_req, checkpoint_write_time, checkpoint_sync_time y buffers_checkpoint.
     arreglo: Usa num_timed, num_requested, write_time, sync_time y buffers_written de pg_stat_checkpointer.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     extra: true
     detectar:
@@ -147,6 +151,7 @@ cambios:
     cambio: Pasan a shared_blk_read_time y shared_blk_write_time. En pg_stat_database no cambian.
     arreglo: Cambia los nombres solo en las consultas a pg_stat_statements.
     gravedad: alta
+    cuando: a_la_vez
     confianza: probable
     detectar:
       - patron: '\bblk_(read|write)_time\b'
@@ -164,6 +169,7 @@ cambios:
     cambio: Pasan a colllocale y datlocale.
     arreglo: Cambia los nombres.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - patron: '\b(colliculocale|daticulocale)\b'
@@ -172,6 +178,7 @@ cambios:
     cambio: max_dead_tuples pasa a max_dead_tuple_bytes y num_dead_tuples a num_dead_item_ids.
     arreglo: Cambia los nombres. El máximo pasa a medirse en bytes.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - patron: '\b(max_dead_tuples|num_dead_tuples)\b'
@@ -180,6 +187,7 @@ cambios:
     cambio: También cambian los que acepta pg_stat_reset_slru().
     arreglo: Compara los nombres con SELECT name FROM pg_stat_slru en la versión nueva.
     gravedad: media
+    cuando: a_la_vez
     confianza: probable
     detectar:
       - patron: '\bpg_stat_(reset_)?slru\b'
@@ -188,6 +196,7 @@ cambios:
     cambio: Se eliminan pg_stat_get_bgwriter_timed_checkpoints(), pg_stat_get_buf_written_backend() y otras similares.
     arreglo: Consulta las vistas pg_stat_checkpointer y pg_stat_io.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     extra: true
     detectar:
@@ -206,6 +215,7 @@ cambios:
     cambio: Si está instalada, impide actualizar. Desaparece también su función pg_old_snapshot_time_mapping().
     arreglo: DROP EXTENSION old_snapshot; antes de subir.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:

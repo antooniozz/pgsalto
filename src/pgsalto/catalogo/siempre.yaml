@@ -7,6 +7,7 @@ cambios:
     cambio: pg_upgrade se niega a continuar, sea cual sea el salto. Mira todas las bases del servidor.
     arreglo: Termínalas con COMMIT PREPARED o ROLLBACK PREPARED desde su base de datos.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:
@@ -19,6 +20,7 @@ cambios:
     cambio: "pg_upgrade no conserva los OID a los que apuntan regproc, regprocedure, regoper, regoperator, regconfig, regdictionary, regcollation y regnamespace, y rechaza el clúster. regclass, regrole y regtype sí se admiten."
     arreglo: Pasa la columna a text, o quítala antes de subir y créala después.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:
@@ -43,6 +45,7 @@ cambios:
     cambio: pg_upgrade tiene que entrar en todas, salvo template0, y rechaza el clúster si no puede.
     arreglo: Permite las conexiones con ALTER DATABASE ... ALLOW_CONNECTIONS true, o borra la base si sobra.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:

@@ -43,6 +43,7 @@ cambios:
     cambio: La columna debe ser generada tanto en la tabla madre como en sus hijas.
     arreglo: Iguala la definición de la columna en la madre y en las hijas.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - consulta: |
@@ -63,6 +64,7 @@ cambios:
     cambio: El nombre anterior deja de existir.
     arreglo: Cambia el nombre.
     gravedad: alta
+    cuando: a_la_vez
     confianza: segura
     detectar:
       - parametro: [force_parallel_mode]
@@ -107,6 +109,7 @@ cambios:
     cambio: Cambiar después INHERIT o NOINHERIT en un rol ya no afecta a sus pertenencias anteriores.
     arreglo: Comprueba estos roles y usa GRANT ... WITH INHERIT TRUE o FALSE.
     gravedad: media
+    cuando: despues
     detectar:
       - consulta: |
           select distinct 'rol ' || r.rolname, 'NOINHERIT y miembro de otros roles'
@@ -117,6 +120,7 @@ cambios:
     cambio: Para modificar otro rol hace falta ADMIN OPTION sobre él, y solo se dan atributos que se tienen.
     arreglo: Da ADMIN OPTION a estos roles sobre los que deban administrar.
     gravedad: media
+    cuando: despues
     confianza: probable
     detectar:
       - consulta: |
@@ -206,6 +210,7 @@ cambios:
     cambio: Cambia el formato interno del tipo y pg_upgrade rechaza el clúster si alguna tabla lo guarda.
     arreglo: Pasa la columna a text, o quítala antes de subir y créala después.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     extra: true
     detectar:

@@ -38,6 +38,16 @@ pgsalto analizar -h servidor -U postgres --a 18 --html informe.html
 
 Funciona en distribuciones con glibc 2.17 o posterior. Está probado en CentOS 7, Rocky 8 y 9, Debian 10 y Ubuntu 18.04. En Alpine no arranca: analiza desde otro equipo. Si `/tmp` no permite ejecutar, indica otra carpeta con `TMPDIR=/ruta`.
 
+### Plan de subida
+
+```shell
+sudo -u postgres ./pgsalto plan --html plan.html
+```
+
+Convierte el análisis en una lista de pasos para marcar: qué impide subir, qué arreglar ya, qué dejar preparado, cómo ensayar, qué hacer ese día, qué revisar después y cómo volver atrás. Los comandos llevan los datos de ese servidor: rutas, puerto, superusuario, idioma, ajustes y extensiones. **No ejecuta nada.** Sin `--html` lo escribe en Markdown.
+
+Conoce los paquetes de Debian y Ubuntu, los de PGDG para Red Hat y Rocky, y la imagen oficial de Docker. Sus comandos se han seguido de principio a fin, vuelta atrás incluida, en Debian (14 a 19), Rocky 9 (15 a 19) y Docker (14 a 17 y 18 a 19). En Rocky, con un sustituto de `systemctl`. En otras instalaciones deja las rutas por rellenar, y en RDS, Azure y Cloud SQL remite a su consola.
+
 Para compilarlo, sigue las instrucciones de `empaquetado/linux.sh`. Con Python 3.11 o posterior, también vale `pip install .`
 
 ## Por qué
@@ -86,6 +96,7 @@ pgsalto analizar --bd postgresql://postgres:ejemplo@127.0.0.1:55414/tienda --cod
 | Comando | Qué hace |
 |---|---|
 | `pgsalto analizar` | Analiza un servidor completo, una base, el código o ambos |
+| `pgsalto plan` | Crea la guía para subir un servidor, con sus comandos |
 | `pgsalto probar` | Carga tu esquema, sin datos, en la versión actual y en la de destino con Docker, y enseña los errores nuevos |
 | `pgsalto estado` | Enseña cuánto falta |
 | `pgsalto marcar` | Marca un hallazgo como ignorado, corregido o falso positivo |
@@ -123,7 +134,7 @@ Cada versión es un archivo en `src/pgsalto/catalogo`:
     - patron: '\b(max_dead_tuples|num_dead_tuples)\b'
 ```
 
-También puede detectar con `consulta` (SQL sobre la base) o `parametro` (configuración eliminada). Añade a `tests/casos.yaml` un texto que deba detectar y otro que no.
+También puede detectar con `consulta` (SQL sobre la base) o `parametro` (configuración eliminada). `cuando` dice en qué momento del plan se arregla: `antes` (por defecto), `bloquea` si impide subir, `a_la_vez` si el arreglo solo funciona en la versión nueva, o `despues`. Añade a `tests/casos.yaml` un texto que deba detectar y otro que no.
 
 ## Límites
 

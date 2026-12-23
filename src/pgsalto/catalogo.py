@@ -7,11 +7,11 @@ from importlib.resources import files
 
 import yaml
 
-from .modelos import CONFIANZAS, GRAVEDADES, Consulta, ErrorPgsalto, Patron, Regla
+from .modelos import CONFIANZAS, GRAVEDADES, MOMENTOS, Consulta, ErrorPgsalto, Patron, Regla
 
 GRUPOS = {"sql", "app", "shell", "conf"}
 _CLAVES = {"id", "titulo", "cambio", "arreglo", "gravedad", "confianza", "extra", "detectar"}
-_CLAVES |= {"condicion_bd", "excluir_bd"}
+_CLAVES |= {"condicion_bd", "excluir_bd", "cuando"}
 _CLAVES_DETECTOR = {"patron", "consulta", "parametro", "en", "zona", "requiere", "salvo", "desde"}
 
 _SQL_PARAMETRO = """
@@ -53,6 +53,7 @@ def _regla(d: dict, version: int, fuente: str) -> Regla:
     exigir(ident.startswith(f"PG{version}-"), f"el id debe empezar por PG{version}-")
     exigir(d.get("gravedad", "info") in GRAVEDADES, "gravedad no válida")
     exigir(d.get("confianza", "revisar") in CONFIANZAS, "confianza no válida")
+    exigir(d.get("cuando", "antes") in MOMENTOS, "cuando no válido")
 
     patrones, consultas = [], []
     for det in d.get("detectar", []):
@@ -97,6 +98,7 @@ def _regla(d: dict, version: int, fuente: str) -> Regla:
         confianza=d.get("confianza", "revisar"),
         arreglo=d.get("arreglo", "").strip(),
         extra=d.get("extra", False),
+        cuando=d.get("cuando", "antes"),
         patrones=tuple(patrones),
         consultas=tuple(consultas),
         condicion=Consulta(cond["consulta"], cond.get("desde", 0)) if cond else None,

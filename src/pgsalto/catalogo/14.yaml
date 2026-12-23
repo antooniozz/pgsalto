@@ -6,6 +6,7 @@ cambios:
     cambio: array_append(), array_cat(), array_position() y similares cambian anyarray por anycompatiblearray. Los objetos que citan la firma antigua impiden actualizar.
     arreglo: Elimina esos agregados u operadores antes de subir y créalos después con anycompatiblearray.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - consulta: |
@@ -22,6 +23,7 @@ cambios:
     cambio: Se eliminan en tipos geométricos y, al actualizar la extensión, en cube, hstore, intarray y seg. @ y ~ tienen otros usos que siguen siendo válidos, como el valor absoluto y las expresiones regulares.
     arreglo: Usa <@ en lugar de @ y @> en lugar de ~ cuando compares formas o puntos.
     gravedad: alta
+    cuando: bloquea
     detectar:
       - consulta: |
           with ops as (
@@ -49,6 +51,7 @@ cambios:
     cambio: Textos con guiones bajos o símbolos entre comillas generan otra consulta y pueden devolver otros resultados.
     arreglo: Compara resultados de búsqueda con textos que lleven guiones bajos y símbolos.
     gravedad: baja
+    cuando: despues
     detectar:
       - patron: '\b(websearch_)?to_tsquery\s*\('
   - id: PG14-WEBSEARCH-ADYACENTES
@@ -98,6 +101,7 @@ cambios:
     cambio: Los operadores propios que van detrás del operando impiden actualizar.
     arreglo: Sustitúyelos por una función y elimínalos antes de subir.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - consulta: |
@@ -150,6 +154,7 @@ cambios:
     cambio: No tenía efecto desde la 13.3. Si sigue en la configuración, el servidor no arranca.
     arreglo: Quítalo de la configuración.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - parametro: [vacuum_cleanup_index_scale_factor]
@@ -158,6 +163,7 @@ cambios:
     cambio: Si sigue en la configuración, el servidor no arranca.
     arreglo: Quítalo de la configuración.
     gravedad: alta
+    cuando: bloquea
     confianza: segura
     detectar:
       - parametro: [operator_precedence_warning]
@@ -201,6 +207,7 @@ cambios:
     cambio: Los índices creados solo para <@ dejan de servir.
     arreglo: Mira si el índice se sigue usando y elimínalo si no.
     gravedad: baja
+    cuando: despues
     detectar:
       - consulta: |
           select 'índice ' || i.indexrelid::regclass::text, 'usa ' || o.opcname
