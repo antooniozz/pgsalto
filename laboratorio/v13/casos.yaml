@@ -1,0 +1,417 @@
+# Verdad de referencia de laboratorio/v13/bd.sql (origen: PostgreSQL 13)
+- id: agregado-array-append
+  objeto: "clinica.juntar_valores"
+  clase: rompe
+  desde: 14
+  ejecutar: "SELECT clinica.juntar_valores(id ORDER BY id)::text FROM clinica.medicos"
+  bloquea_upgrade: true
+  motivo: "El agregado usa array_append(anyarray, anyelement), cuya firma pasa a anycompatiblearray en la 14; pg_upgrade se niega y hay que recrearlo."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: operador-postfijo-porcentaje
+  objeto: "clinica.%%"
+  clase: rompe
+  desde: 14
+  ejecutar: "SELECT (0.256::numeric OPERATOR(clinica.%%))"
+  bloquea_upgrade: true
+  motivo: "Es un operador postfijo definido por el usuario y la 14 elimina los operadores postfijos."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: indice-interval-texto
+  objeto: "clinica.citas_duracion_txt_idx"
+  clase: rompe
+  desde: 15
+  ejecutar: null
+  bloquea_upgrade: true
+  motivo: "El índice depende de interval::text, que deja de ser inmutable en la 15, así que no se puede recrear."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: vista-checkpoints
+  objeto: "informes.actividad_escritor"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT (programados >= 0)::text FROM informes.actividad_escritor"
+  bloquea_upgrade: true
+  motivo: "checkpoints_timed y checkpoints_req salen de pg_stat_bgwriter en la 17 (pasan a pg_stat_checkpointer) y la vista no se puede restaurar."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: set-escape-string-warning
+  objeto: "mantenimiento.escapa_ruta"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT mantenimiento.escapa_ruta(E'a\\\\b')"
+  bloquea_upgrade: true
+  motivo: "La función lleva SET escape_string_warning en su definición y ese parámetro desaparece en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: factorial-postfijo
+  objeto: "clinica.combinaciones_farmacos"
+  clase: rompe
+  desde: 14
+  ejecutar: "SELECT clinica.combinaciones_farmacos(5)"
+  bloquea_upgrade: false
+  motivo: "Usa el operador factorial postfijo ! (en otra línea que su operando), eliminado en la 14."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: factorial-prefijo-format
+  objeto: "clinica.combinaciones_turnos"
+  clase: rompe
+  desde: 14
+  ejecutar: "SELECT clinica.combinaciones_turnos(4)"
+  bloquea_upgrade: false
+  motivo: "Construye el operador factorial prefijo !! con repeat() y format(); se eliminó en la 14."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: circulo-contiene-punto
+  objeto: "clinica.zona_de_punto"
+  clase: rompe
+  desde: 14
+  ejecutar: "SELECT clinica.zona_de_punto(point(1,1))"
+  bloquea_upgrade: false
+  motivo: "Usa el operador geométrico ~ (contiene), eliminado en la 14 en favor de @>."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: extract-hora-de-date
+  objeto: "clinica.hora_alta"
+  clase: rompe
+  desde: 14
+  ejecutar: "SELECT clinica.hora_alta(1)"
+  bloquea_upgrade: false
+  motivo: "EXTRACT(hour FROM date) devolvía 0 y desde la 14 da error por unidad no válida para date."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: regex-rango-w
+  objeto: "clinica.limpia_identificador"
+  clase: rompe
+  desde: 14
+  ejecutar: "SELECT clinica.limpia_identificador('a-b_c')"
+  bloquea_upgrade: false
+  motivo: "La expresión regular usa \\w como inicio de rango dentro de corchetes, prohibido desde la 14."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: backup-exclusivo-renombrado
+  objeto: "mantenimiento.copia_en_caliente"
+  clase: rompe
+  desde: 15
+  ejecutar: "SELECT mantenimiento.copia_en_caliente('diaria')"
+  bloquea_upgrade: false
+  motivo: "pg_start_backup() y pg_stop_backup() se renombran a pg_backup_start() y pg_backup_stop() en la 15."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: is-in-backup-concatenado
+  objeto: "mantenimiento.hay_copia"
+  clase: rompe
+  desde: 15
+  ejecutar: "SELECT mantenimiento.hay_copia()"
+  bloquea_upgrade: false
+  motivo: "Llama a pg_is_in_backup(), eliminada en la 15, con el nombre partido en SQL dinámico."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: literal-numerico-pegado
+  objeto: "clinica.citas_de_medico"
+  clase: rompe
+  desde: 15
+  ejecutar: "SELECT clinica.citas_de_medico(1)"
+  bloquea_upgrade: false
+  motivo: "El SQL dinámico genera un número pegado a AND (1AND), que la 15 rechaza como basura tras el literal."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: fetch-por-nombre-de-variable
+  objeto: "clinica.primer_paciente"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT clinica.primer_paciente()"
+  bloquea_upgrade: false
+  motivo: "El portal del cursor ligado ya no se llama como la variable desde la 16, así que el FETCH dinámico no lo encuentra."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: json-value-propia
+  objeto: "clinica.nombre_en_ficha"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT clinica.nombre_en_ficha(1)"
+  bloquea_upgrade: false
+  motivo: "json_value( sin esquema pasa a ser sintaxis SQL/JSON en la 17 y ya no llama a la función propia public.json_value."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: interval-ago-intermedio
+  objeto: "clinica.ventana_ayuno"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT clinica.ventana_ayuno()"
+  bloquea_upgrade: false
+  motivo: "Desde la 17 ago solo se admite al final de un literal interval."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: attcacheoff-entrecomillado
+  objeto: "mantenimiento.columnas_en_cache"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT mantenimiento.columnas_en_cache('clinica.medicos')"
+  bloquea_upgrade: false
+  motivo: "La columna pg_attribute.attcacheoff se elimina en la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: restrict-sqlstate
+  objeto: "clinica.borra_paciente"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT clinica.borra_paciente(1)"
+  bloquea_upgrade: false
+  motivo: "La clave ajena ON DELETE RESTRICT pasa a dar restrict_violation (23001) en la 18 y el EXCEPTION de foreign_key_violation no la captura."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: mule-internal-dinamico
+  objeto: "clinica.exporta_mule"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT clinica.exporta_mule('abc')"
+  bloquea_upgrade: false
+  motivo: "Convierte a la codificación MULE_INTERNAL, eliminada en la 19, con el nombre concatenado."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: extract-epoch-texto
+  objeto: "clinica.marca_epoch"
+  clase: cambia
+  desde: 14
+  ejecutar: "SELECT clinica.marca_epoch(1)"
+  bloquea_upgrade: false
+  motivo: "EXTRACT devuelve numeric desde la 14 y el texto del epoch pasa a llevar decimales (.000000)."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: regex-d-salto-linea
+  objeto: "clinica.enmascara_notas"
+  clase: cambia
+  desde: 14
+  ejecutar: "SELECT clinica.enmascara_notas(2)"
+  bloquea_upgrade: false
+  motivo: "\\D pasa a casar con el salto de línea en modo sensible a saltos desde la 14."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: websearch-tokens-descartados
+  objeto: "clinica.busqueda_web"
+  clase: cambia
+  desde: 14
+  ejecutar: "SELECT clinica.busqueda_web('\"tos: seca\"')"
+  bloquea_upgrade: false
+  motivo: "websearch_to_tsquery() cambia la distancia entre lexemas cuando hay signos descartados entre comillas."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: interval-anios-fraccion
+  objeto: "clinica.garantia_protesis"
+  clase: cambia
+  desde: 15
+  ejecutar: "SELECT clinica.garantia_protesis('1.99')"
+  bloquea_upgrade: false
+  motivo: "Las fracciones de año en interval se redondean al mes más cercano desde la 15 (1.99 años son 2 años)."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: lc-collate-opcional
+  objeto: "mantenimiento.idioma_orden"
+  clase: cambia
+  desde: 16
+  ejecutar: "SELECT mantenimiento.idioma_orden()"
+  bloquea_upgrade: false
+  motivo: "lc_collate deja de existir como parámetro en la 16 y, con missing_ok, current_setting devuelve NULL."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: columna-system-user
+  objeto: "clinica.quien_accedio"
+  clase: cambia
+  desde: 16
+  ejecutar: "SELECT clinica.quien_accedio(1)"
+  bloquea_upgrade: false
+  motivo: "SYSTEM_USER es palabra reservada desde la 16: sin comillas ya no lee la columna, sino el usuario autenticado del sistema."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: attstattarget-menos-uno
+  objeto: "mantenimiento.columnas_estadistica_defecto"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT mantenimiento.columnas_estadistica_defecto('clinica.medicos')"
+  bloquea_upgrade: false
+  motivo: "attstattarget guarda NULL en vez de -1 para el valor por defecto desde la 17, así que el recuento da 0."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: walfile-en-frontera
+  objeto: "mantenimiento.fichero_wal"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT mantenimiento.fichero_wal('0/3000000')"
+  bloquea_upgrade: false
+  motivo: "pg_walfile_name() devuelve el segmento actual y no el anterior cuando el LSN cae en la frontera."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: not-null-en-pg-constraint
+  objeto: "mantenimiento.restricciones"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT mantenimiento.restricciones('clinica.medicos')"
+  bloquea_upgrade: false
+  motivo: "Las restricciones NOT NULL se guardan en pg_constraint desde la 18 y el recuento aumenta."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: array-sort-propia
+  objeto: "clinica.prioridades"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT clinica.prioridades('{2,3,1,3}')"
+  bloquea_upgrade: false
+  motivo: "La 18 incorpora array_sort(anyarray) en pg_catalog, que tapa a la función propia (descendente y sin repetidos)."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: stemmer-ingles
+  objeto: "clinica.raices_ingles"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT clinica.raices_ingles('evening international')"
+  bloquea_upgrade: false
+  motivo: "El lematizador inglés se actualiza en la 19 y produce raíces distintas para algunas palabras."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: operador-prefijo
+  objeto: "clinica.@#"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT (OPERATOR(clinica.@#) ' ab1 '::text)"
+  bloquea_upgrade: false
+  motivo: "Es un operador prefijo propio; solo se eliminaron los postfijos."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: agregado-funcion-propia
+  objeto: "clinica.juntar_textos"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.juntar_textos(nombre ORDER BY id)::text FROM clinica.medicos"
+  bloquea_upgrade: false
+  motivo: "El agregado usa una función propia con tipos concretos; array_append solo aparece dentro del cuerpo."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: factorial-funcion
+  objeto: "clinica.combinaciones_guardias"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.combinaciones_guardias(5)"
+  bloquea_upgrade: false
+  motivo: "Usa factorial(), que se mantiene; el operador ! solo sale en un comentario."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: circulo-contiene-migrado
+  objeto: "clinica.zona_de_punto_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.zona_de_punto_v2(point(1,1))"
+  bloquea_upgrade: false
+  motivo: "Ya usa el operador @> recomendado."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: arroba-valor-absoluto
+  objeto: "clinica.telefono_valido"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.telefono_valido('600-111-222')::text"
+  bloquea_upgrade: false
+  motivo: "Aquí @ es el valor absoluto y ~ la comparación con expresión regular; ninguno se eliminó."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: extract-anio-entero
+  objeto: "clinica.edad_en"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.edad_en(1, '2024-01-05')"
+  bloquea_upgrade: false
+  motivo: "El resultado de EXTRACT se convierte a integer, así que el cambio a numeric no se nota."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: regex-guion-escapado
+  objeto: "clinica.limpia_identificador_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.limpia_identificador_v2('a-b c')"
+  bloquea_upgrade: false
+  motivo: "El guion está escapado, así que \\w no forma un rango."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: negacion-tsquery
+  objeto: "clinica.busqueda_simple"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.busqueda_simple('fiebre')"
+  bloquea_upgrade: false
+  motivo: "Aquí !! es la negación de tsquery, que no se elimina."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: interval-ago-final
+  objeto: "clinica.ventana_reposo"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.ventana_reposo()"
+  bloquea_upgrade: false
+  motivo: "ago está al final del literal, que es la posición permitida."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: cursor-con-nombre-asignado
+  objeto: "clinica.segundo_paciente"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.segundo_paciente()"
+  bloquea_upgrade: false
+  motivo: "Asigna el nombre del portal antes del OPEN, como recomiendan las notas de la 16."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: json-value-con-esquema
+  objeto: "clinica.peso_en_ficha"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.peso_en_ficha(1)"
+  bloquea_upgrade: false
+  motivo: "Llama a public.json_value con esquema, por lo que no se interpreta como sintaxis SQL/JSON."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: array-sort-con-esquema
+  objeto: "clinica.prioridades_inversas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.prioridades_inversas('{2,3,1,3}')"
+  bloquea_upgrade: false
+  motivo: "La llamada lleva el esquema public y sigue usando la función propia."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: system-user-cualificada
+  objeto: "clinica.quien_salio"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.quien_salio(2)"
+  bloquea_upgrade: false
+  motivo: "La columna va cualificada con el alias (a.system_user), así que no choca con la palabra reservada; oid es una columna normal."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: fk-no-action
+  objeto: "clinica.borra_medico"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clinica.borra_medico(1)"
+  bloquea_upgrade: false
+  motivo: "La clave ajena es NO ACTION y sigue dando foreign_key_violation."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: backup-segun-version
+  objeto: "mantenimiento.copia_segun_version"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT mantenimiento.copia_segun_version('diaria')"
+  bloquea_upgrade: false
+  motivo: "Elige entre los nombres antiguos y los nuevos según server_version_num."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: backup-solo-en-texto
+  objeto: "mantenimiento.instrucciones_copia"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT mantenimiento.instrucciones_copia()"
+  bloquea_upgrade: false
+  motivo: "pg_start_backup y pg_is_in_backup solo aparecen en comentarios y mensajes."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: tabla-propia-bgwriter
+  objeto: "mantenimiento.checkpoints_historico"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT mantenimiento.checkpoints_historico()"
+  bloquea_upgrade: false
+  motivo: "Lee una tabla propia llamada pg_stat_bgwriter, no la vista del sistema."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: literales-estandar-on
+  objeto: "mantenimiento.fija_literales"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT mantenimiento.fija_literales()"
+  bloquea_upgrade: false
+  motivo: "Fija standard_conforming_strings a on, el único valor que la 19 admite."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: vista-extract-hora
+  objeto: "informes.agenda_por_hora"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT string_agg(hora || '=' || citas, ',' ORDER BY hora) FROM informes.agenda_por_hora"
+  bloquea_upgrade: false
+  motivo: "La vista guarda EXTRACT como date_part(), que conserva el tipo float8 al migrar."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: vista-abreviaturas
+  objeto: "informes.abreviaturas_horarias"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM informes.abreviaturas_horarias"
+  bloquea_upgrade: false
+  motivo: "Usa la vista pg_timezone_abbrevs, que se conserva; lo que cambia en la 18 es la función del mismo nombre."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: procedimiento-inout
+  objeto: "clinica.confirma_cita"
+  clase: sano
+  desde: null
+  ejecutar: "CALL clinica.confirma_cita(3, NULL)"
+  bloquea_upgrade: false
+  motivo: "Procedimiento con INOUT sin nada afectado por los cambios de versión."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: matview-facturacion
+  objeto: "informes.facturacion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT string_agg(medico || '=' || total, ',' ORDER BY medico) FROM informes.facturacion"
+  bloquea_upgrade: false
+  motivo: "Vista materializada normal, sin funciones que dependan de search_path."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"

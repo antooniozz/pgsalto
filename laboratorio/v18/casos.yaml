@@ -1,0 +1,546 @@
+# Laboratorio v18: almacén (PostgreSQL 18 a 19)
+# Verdad de referencia. Generado y comprobado contra servidores reales.
+- id: suscripcion-vista
+  objeto: "control.v_errores_suscripcion"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT count(*)::text FROM control.v_errores_suscripcion"
+  bloquea_upgrade: true
+  motivo: "La vista usa pg_stat_subscription_stats.sync_error_count, renombrada a sync_table_error_count, y no se puede restaurar."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: suscripcion-dinamica
+  objeto: "control.errores_sincronizacion"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.errores_sincronizacion()"
+  bloquea_upgrade: false
+  motivo: "SQL dinámico con el nombre de columna sync_error_count partido en dos literales; la columna se renombró en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: escape-warning-config
+  objeto: "control.normalizar_ruta"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.normalizar_ruta('a\\b')"
+  bloquea_upgrade: true
+  motivo: "La función lleva SET escape_string_warning, parámetro eliminado en 19, y no se puede restaurar."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: scs-off-config
+  objeto: "control.contar_barras"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.contar_barras('a\\b\\c')"
+  bloquea_upgrade: true
+  motivo: "La función lleva SET standard_conforming_strings = off, valor que 19 rechaza al restaurarla."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: escape-warning-array
+  objeto: "control.silenciar_escapes"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.silenciar_escapes()"
+  bloquea_upgrade: false
+  motivo: "Compone con array_to_string el nombre escape_string_warning, parámetro eliminado en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: scs-off-dinamico
+  objeto: "control.interpretar_antiguo"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.interpretar_antiguo()"
+  bloquea_upgrade: false
+  motivo: "standard_conforming_strings no se puede desactivar en 19; aquí se hace con SQL dinámico y un comentario intercalado."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: gist-inet-indice
+  objeto: "control.lector_ip_alta"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT count(*)::text FROM control.lector WHERE ip = '192.168.1.10'"
+  bloquea_upgrade: true
+  motivo: "La primera columna del índice usa gist_inet_ops de btree_gist y pg_upgrade rechaza esos índices."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: gist-cidr-exclusion
+  objeto: "control.subred"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT count(*)::text FROM control.subred"
+  bloquea_upgrade: true
+  motivo: "La restricción EXCLUDE crea un índice gist_cidr_ops de btree_gist, que pg_upgrade rechaza."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: io-workers-show
+  objeto: "control.trabajadores_es"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.trabajadores_es()"
+  bloquea_upgrade: false
+  motivo: "El parámetro io_workers, aquí concatenado en un SHOW dinámico, se eliminó en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: io-workers-setting
+  objeto: "control.trabajadores_es_num"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.trabajadores_es_num()"
+  bloquea_upgrade: false
+  motivo: "current_setting('io_workers') falla porque el parámetro se eliminó en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: io-workers-opcional
+  objeto: "control.trabajadores_es_opcional"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.trabajadores_es_opcional()"
+  bloquea_upgrade: false
+  motivo: "Con missing_ok no hay error, pero el valor de io_workers pasa a ser NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: extensiones-asterisco
+  objeto: "control.extension_disponible"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT nombre::text FROM control.extension_disponible('plpgsql')"
+  bloquea_upgrade: false
+  motivo: "pg_available_extensions gana la columna location y SELECT * no encaja con el tipo declarado."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: wal-asterisco
+  objeto: "control.foto_wal"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT (registros >= 0)::text FROM control.foto_wal()"
+  bloquea_upgrade: false
+  motivo: "pg_stat_wal gana la columna wal_fpi_bytes y SELECT * no encaja con las cinco columnas declaradas."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: conflictos-asterisco
+  objeto: "control.guardar_conflictos"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.guardar_conflictos()"
+  bloquea_upgrade: false
+  motivo: "pg_stat_database_conflicts gana stats_reset y el INSERT ... SELECT * tiene más expresiones que columnas."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: columnas-pg-stats
+  objeto: "control.columnas_pg_stats"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.columnas_pg_stats()"
+  bloquea_upgrade: false
+  motivo: "pg_stats gana columnas en 19 y el recuento sube."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: espera-bufferpin
+  objeto: "control.esperas_pin"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.esperas_pin()"
+  bloquea_upgrade: false
+  motivo: "El tipo de espera BufferPin pasa a llamarse Buffer y el filtro no encuentra filas."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: espera-buffercontent
+  objeto: "control.describir_espera_contenido"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.describir_espera_contenido()"
+  bloquea_upgrade: false
+  motivo: "El evento BufferContent se eliminó y SELECT INTO STRICT lanza no_data_found."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: bloqueos-defecto
+  objeto: "control.capacidad_bloqueos"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.capacidad_bloqueos()"
+  bloquea_upgrade: false
+  motivo: "max_locks_per_transaction pasa de 64 a 128 por defecto."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: log-lock-waits
+  objeto: "control.registra_esperas"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.registra_esperas()"
+  bloquea_upgrade: false
+  motivo: "log_lock_waits pasa a estar activado por defecto."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: jit-defecto
+  objeto: "control.compilacion_jit"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.compilacion_jit()"
+  bloquea_upgrade: false
+  motivo: "jit pasa a estar desactivado por defecto."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: toast-defecto
+  objeto: "control.compresion_defecto"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.compresion_defecto()"
+  bloquea_upgrade: false
+  motivo: "La compresión TOAST por defecto pasa de pglz a lz4."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: mule-convert
+  objeto: "control.a_mule"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.a_mule('\\xc1')"
+  bloquea_upgrade: false
+  motivo: "La codificación MULE_INTERNAL se eliminó en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: mule-validez
+  objeto: "control.resumen_codificaciones"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.resumen_codificaciones()"
+  bloquea_upgrade: false
+  motivo: "pg_char_to_encoding devuelve -1 para mule_internal porque la codificación se eliminó."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: copy-where-tableoid
+  objeto: "almacen.cargar_lote"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT almacen.cargar_lote()"
+  bloquea_upgrade: false
+  motivo: "COPY FROM ... WHERE no admite tableoid ni otras columnas de sistema desde 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: copy-where-ctid
+  objeto: "almacen.cargar_lote_ctid"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT almacen.cargar_lote_ctid()"
+  bloquea_upgrade: false
+  motivo: "El COPY montado con format() filtra por ctid, columna de sistema que 19 no admite."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: copy-particionada
+  objeto: "almacen.exportar_movimientos"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.exportar_movimientos()"
+  bloquea_upgrade: false
+  motivo: "COPY TO admite tablas particionadas desde 19 y ya no se entra en el manejador."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: check-not-enforced
+  objeto: "almacen.suspender_control_precio"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.suspender_control_precio()"
+  bloquea_upgrade: false
+  motivo: "ALTER CONSTRAINT ... NOT ENFORCED se admite en restricciones CHECK desde 19 y ya no da error."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: json-array-vacio
+  objeto: "almacen.existencias_json"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.existencias_json(999)"
+  bloquea_upgrade: false
+  motivo: "JSON_ARRAY con una subconsulta sin filas devuelve [] en vez de NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: json-array-dinamico
+  objeto: "almacen.avisar_vacio"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.avisar_vacio(999)"
+  bloquea_upgrade: false
+  motivo: "El IS NULL sobre JSON_ARRAY(consulta) deja de cumplirse porque sin filas devuelve []."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: alias-ignore
+  objeto: "almacen.contar_ignorados"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT almacen.contar_ignorados()"
+  bloquea_upgrade: false
+  motivo: "ignore es palabra clave desde 19 y no puede usarse como alias de columna sin AS."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: alias-respect-dinamico
+  objeto: "almacen.contar_respetados"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT almacen.contar_respetados()"
+  bloquea_upgrade: false
+  motivo: "El SQL dinámico añade RESPECT como alias sin AS, y en 19 es un error de sintaxis."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: propia-error-on-null
+  objeto: "almacen.mostrar_lote"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT almacen.mostrar_lote(2)"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema resuelve a la nueva error_on_null integrada, que lanza un error con NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: propia-random-fechas
+  objeto: "almacen.dia_inventario"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.dia_inventario()"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema resuelve a la nueva random(date, date) integrada y devuelve una fecha al azar."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: stem-ingles-indice
+  objeto: "almacen.producto_ficha_en"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT to_tsvector('english', ficha_en)::text FROM almacen.producto WHERE id = 1"
+  bloquea_upgrade: false
+  motivo: "El lematizador inglés cambia raíces como evening y universities, y el índice conserva las antiguas hasta reindexar."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: stem-holandes
+  objeto: "almacen.buscar_holandes"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.buscar_holandes('bestelde & lopende')"
+  bloquea_upgrade: false
+  motivo: "El lematizador holandés usa otro algoritmo y produce raíces distintas."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: stem-aleman-matview
+  objeto: "almacen.mv_lexemas_de"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.refrescar_lexemas()"
+  bloquea_upgrade: false
+  motivo: "El lematizador alemán cambia raíces y la vista materializada da otros lexemas al refrescarse."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-suscripcion-comentario
+  objeto: "control.errores_aplicacion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.errores_aplicacion()"
+  bloquea_upgrade: false
+  motivo: "sync_error_count solo aparece en un comentario y apply_error_count no cambia."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-suscripcion-version
+  objeto: "control.errores_segun_version"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.errores_segun_version()"
+  bloquea_upgrade: false
+  motivo: "Elige el nombre de la columna según la versión del servidor."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-columnas-homonimas
+  objeto: "control.estado_propio"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.estado_propio()"
+  bloquea_upgrade: false
+  motivo: "sync_error_count, io_workers y escape_string_warning son columnas de una tabla propia."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-extensiones-columnas
+  objeto: "control.extension_disponible_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT nombre::text FROM control.extension_disponible_v2('plpgsql')"
+  bloquea_upgrade: false
+  motivo: "Enumera las columnas y no le afecta la nueva."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-extensiones-rowtype
+  objeto: "control.version_extension"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.version_extension('plpgsql')"
+  bloquea_upgrade: false
+  motivo: "%ROWTYPE se adapta a las columnas de la vista en cada versión."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-espera-bloqueo
+  objeto: "control.describir_espera_bloqueo"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.describir_espera_bloqueo()"
+  bloquea_upgrade: false
+  motivo: "El evento Lock/relation no cambia; BufferPin solo sale en un comentario."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-scs-on
+  objeto: "control.contar_barras_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.contar_barras_v2('a\\b\\c')"
+  bloquea_upgrade: false
+  motivo: "Fijar standard_conforming_strings en on sigue permitido."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-io-method
+  objeto: "control.metodo_es"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.metodo_es()"
+  bloquea_upgrade: false
+  motivo: "io_method sigue existiendo e io_workers solo sale en un comentario."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-jit-fijado
+  objeto: "control.sin_jit"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.sin_jit()"
+  bloquea_upgrade: false
+  motivo: "La función fija jit en off, así que el nuevo valor por defecto no influye."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-compresion-fijada
+  objeto: "control.compresion_fijada"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.compresion_fijada()"
+  bloquea_upgrade: false
+  motivo: "La columna declara COMPRESSION pglz y no usa el valor por defecto."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-cirilico
+  objeto: "control.cirilico"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.cirilico('\\xc1')"
+  bloquea_upgrade: false
+  motivo: "La conversión directa de KOI8R a WIN1251 sigue existiendo."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-base64url
+  objeto: "control.codigo_url"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.codigo_url('¿palé?>>')"
+  bloquea_upgrade: false
+  motivo: "En 19 base64url es nativo y da el mismo texto que la alternativa manual."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-exclusion-inet-ops
+  objeto: "control.subred_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM control.subred_v2 WHERE red && '10.1.2.0/24'"
+  bloquea_upgrade: false
+  motivo: "Usa inet_ops, la clase integrada, y no la de btree_gist."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-exclusion-turno
+  objeto: "control.turno"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM control.turno WHERE operario = 1"
+  bloquea_upgrade: false
+  motivo: "Usa btree_gist sobre int4, que no se ve afectado."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-copy-columna
+  objeto: "almacen.cargar_lote_filtrado"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.cargar_lote_filtrado()"
+  bloquea_upgrade: false
+  motivo: "El COPY filtra por tableoid_origen, columna normal; tableoid solo se usa en un SELECT."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-copy-consulta
+  objeto: "almacen.exportar_movimientos_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.exportar_movimientos_v2()"
+  bloquea_upgrade: false
+  motivo: "COPY (SELECT ...) funciona igual en ambas versiones."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-cluster
+  objeto: "almacen.compactar"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.compactar()"
+  bloquea_upgrade: false
+  motivo: "CLUSTER se mantiene por compatibilidad aunque exista REPACK."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-json-arrayagg
+  objeto: "almacen.existencias_agregadas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.existencias_agregadas(999)"
+  bloquea_upgrade: false
+  motivo: "JSON_ARRAYAGG sin filas sigue devolviendo NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-json-valores
+  objeto: "almacen.etiqueta_json"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.etiqueta_json(1)"
+  bloquea_upgrade: false
+  motivo: "JSON_ARRAY con lista de valores no cambia."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-json-vista
+  objeto: "almacen.v_movimientos_json"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT coalesce(grandes::text, 'NULO') FROM almacen.v_movimientos_json WHERE id = 1"
+  bloquea_upgrade: false
+  motivo: "La vista guarda la forma expandida con JSON_ARRAYAGG, así que tras migrarla sigue devolviendo NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-alias-as
+  objeto: "almacen.contar_ignorados_as"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.contar_ignorados_as()"
+  bloquea_upgrade: false
+  motivo: "El alias ignore lleva AS y respect es una variable, usos que siguen permitidos."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-palabras-nuevas
+  objeto: "almacen.esperas_pasillo"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.esperas_pasillo()"
+  bloquea_upgrade: false
+  motivo: "repack, wait y lsn son palabras clave no reservadas y valen como nombres de columna."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-ignore-nulls
+  objeto: "almacen.anterior_no_nulo"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.anterior_no_nulo()"
+  bloquea_upgrade: false
+  motivo: "IGNORE NULLS solo aparece en un comentario."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-error-on-null
+  objeto: "almacen.mostrar_lote_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.mostrar_lote_v2(2)"
+  bloquea_upgrade: false
+  motivo: "La llamada lleva el esquema delante y no la tapa la función integrada."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-tid-block
+  objeto: "almacen.bloque_estanteria"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.bloque_estanteria('E7-3')"
+  bloquea_upgrade: false
+  motivo: "La tid_block integrada recibe tid, y con text se sigue usando la propia."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-fts-simple
+  objeto: "almacen.lexemas_simples"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.lexemas_simples(1)"
+  bloquea_upgrade: false
+  motivo: "La configuración simple no usa lematizador."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-fk-restrict
+  objeto: "almacen.borrar_proveedor"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.borrar_proveedor(1)"
+  bloquea_upgrade: false
+  motivo: "Ya captura restrict_violation, el código que da RESTRICT desde 18."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-fk-no-action
+  objeto: "almacen.borrar_ubicacion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.borrar_ubicacion(1)"
+  bloquea_upgrade: false
+  motivo: "La clave es NO ACTION y sigue dando 23503."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-trigger-diferido
+  objeto: "almacen.tg_recepcion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.quien_recibe()"
+  bloquea_upgrade: false
+  motivo: "El cambio de rol en disparadores diferidos llegó en 18, así que de 18 a 19 no varía."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-returning-old-new
+  objeto: "almacen.ajustar_existencia"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.ajustar_existencia(1, 0)"
+  bloquea_upgrade: false
+  motivo: "RETURNING old/new ya existe en 18 y no cambia."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-virtual
+  objeto: "almacen.producto"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT precio_iva::text FROM almacen.producto WHERE id = 1"
+  bloquea_upgrade: false
+  motivo: "La columna generada virtual funciona igual."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-herencia
+  objeto: "almacen.camion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM almacen.vehiculo"
+  bloquea_upgrade: false
+  motivo: "Herencia con NOT NULL coherente entre madre e hija."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"

@@ -9,20 +9,34 @@ cambios:
     confianza: probable
     detectar:
       - consulta: |
-          select distinct 'función ' || p.oid::regprocedure::text, 'la usa ' || u.objeto
-          from (
-            select d.refobjid as f, 'el índice ' || d.objid::regclass::text as objeto
-            from pg_depend d join pg_index i on i.indexrelid = d.objid
-            where d.classid = 'pg_class'::regclass and d.refclassid = 'pg_proc'::regclass
-            union all
-            select d.refobjid, 'la vista materializada ' || c.oid::regclass::text
-            from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class c on c.oid = r.ev_class
-            where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_proc'::regclass and c.relkind = 'm'
-          ) u
-          join pg_proc p on p.oid = u.f join pg_language l on l.oid = p.prolang
-          where l.lanname not in ('c', 'internal') and p.oid >= 16384
-            and not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%')
-            and not exists (select 1 from pg_depend e where e.objid = p.oid and e.deptype = 'e')
+          with usos as materialized (
+            select distinct p.oid, p.prosrc, u.objeto
+            from (
+              select d.refobjid as f, 'el índice ' || d.objid::regclass::text as objeto
+              from pg_depend d join pg_index i on i.indexrelid = d.objid
+              where d.classid = 'pg_class'::regclass and d.refclassid = 'pg_proc'::regclass
+              union all
+              select d.refobjid, 'la vista materializada ' || c.oid::regclass::text
+              from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class c on c.oid = r.ev_class
+              where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_proc'::regclass and c.relkind = 'm'
+            ) u
+            join pg_proc p on p.oid = u.f join pg_language l on l.oid = p.prolang
+            where l.lanname not in ('c', 'internal') and p.oid >= 16384
+              and not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%')
+              and not exists (select 1 from pg_depend e where e.objid = p.oid and e.deptype = 'e')
+          )
+          select 'función ' || oid::regprocedure::text, 'la usa ' || objeto from usos p
+          where p.prosrc ~* '\mexecute\M'
+            or exists (
+              select 1 from pg_class c cross join regexp_replace(c.relname, '(\W)', '\\\1', 'g') n
+              where c.oid >= 16384 and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+                and case when strpos(lower(p.prosrc), lower(c.relname)) > 0 then p.prosrc ~* (
+                  '\m(from|join|into|update|table|only)\s+"?' || n || '\M(?!"?\s*[.(])|(?<![\w."])"?' || n
+                  || '"?(\.\w+)?%(row)?type\M|''' || n || '''\s*::\s*regclass|\m(next|curr)val\s*\(\s*''' || n || '''') end)
+            or exists (
+              select 1 from pg_proc f cross join regexp_replace(f.proname, '(\W)', '\\\1', 'g') n
+              where f.oid >= 16384 and case when strpos(lower(p.prosrc), lower(f.proname)) > 0
+                then p.prosrc ~* ('(?<![\w."])"?' || n || '"?\s*\(') end)
   - id: PG17-INTERVALO-AGO
     titulo: ago solo puede ir al final de un interval
     cambio: Tampoco se admiten varias unidades vacías.
@@ -31,6 +45,10 @@ cambios:
     confianza: segura
     detectar:
       - patron: "\\bINTERVAL\\s*'[^']*\\bago\\b\\s*[^'\\s][^']*'|'[^']*\\bago\\b\\s*[^'\\s][^']*'\\s*::\\s*interval"
+      - patron: "\\bago\\s*'\\s*\\|\\|\\s*'\\s*[+-]?\\d+\\s*(?:y|mon|w|d|h|m|s)[a-z]*\\b"
+        en: [sql]
+        zona: todo
+        requiere: '\binterval\b'
   - id: PG17-OLD-SNAPSHOT
     titulo: Desaparece old_snapshot_threshold
     cambio: Si sigue en la configuración, el servidor no arranca.
@@ -56,12 +74,13 @@ cambios:
       - parametro: [db_user_namespace]
   - id: PG17-ADMINPACK
     titulo: Desaparece la extensión adminpack
-    cambio: Si está instalada, impide actualizar. Solo la usaba pgAdmin III.
-    arreglo: DROP EXTENSION adminpack; antes de subir.
+    cambio: Si está instalada, impide actualizar. Solo la usaba pgAdmin III. Desaparecen también sus funciones, como pg_file_write() y pg_file_unlink().
+    arreglo: DROP EXTENSION adminpack; antes de subir. Para escribir archivos, usa COPY ... TO o un programa externo.
     gravedad: alta
     confianza: segura
     detectar:
       - patron: '\badminpack\b'
+      - patron: '(?:(?<![\w."])|\bpg_catalog"?\s*\.\s*)"?\b(pg_file_(write|rename|unlink|sync|read|length)|pg_logdir_ls)"?\s*\('
       - consulta: select 'extensión ' || extname, 'versión ' || extversion from pg_extension where extname = 'adminpack'
   - id: PG17-FSYNC-WRITETHROUGH
     titulo: Windows pierde wal_sync_method = fsync_writethrough
@@ -96,7 +115,7 @@ cambios:
     confianza: segura
     detectar:
       - patron: '\bdomain_default\b'
-        requiere: '\belement_types\b'
+        requiere: '(?:(?<![\w."])|\binformation_schema"?\s*\.\s*)"?\belement_types\b'
   - id: PG17-PGROWLOCKS
     titulo: pgrowlocks cambia los nombres de los modos de bloqueo
     cambio: Falla el código que compare esos textos.
@@ -112,7 +131,7 @@ cambios:
     confianza: segura
     detectar:
       - patron: '\bbuffers_backend(_fsync)?\b'
-        requiere: '\bpg_stat_bgwriter\b'
+        requiere: '(?:(?<![\w."])|\bpg_catalog"?\s*\.\s*)"?\bpg_stat_bgwriter\b'
   - id: PG17-CHECKPOINTER
     titulo: Los datos de checkpoints pasan a pg_stat_checkpointer
     cambio: pg_stat_bgwriter pierde checkpoints_timed, checkpoints_req, checkpoint_write_time, checkpoint_sync_time y buffers_checkpoint.
@@ -122,7 +141,7 @@ cambios:
     extra: true
     detectar:
       - patron: '\b(checkpoints_timed|checkpoints_req|checkpoint_write_time|checkpoint_sync_time|buffers_checkpoint)\b'
-        requiere: '\bpg_stat_bgwriter\b'
+        requiere: '(?:(?<![\w."])|\bpg_catalog"?\s*\.\s*)"?\bpg_stat_bgwriter\b'
   - id: PG17-STAT-STATEMENTS
     titulo: pg_stat_statements renombra blk_read_time y blk_write_time
     cambio: Pasan a shared_blk_read_time y shared_blk_write_time. En pg_stat_database no cambian.
@@ -184,11 +203,58 @@ cambios:
       - patron: '\b(interval_accum|interval_accum_inv|interval_combine|pg_read_file_old|pg_rotate_logfile_old)\b'
   - id: PG17-EXT-OLD-SNAPSHOT
     titulo: Desaparece la extensión old_snapshot
-    cambio: Si está instalada, impide actualizar.
+    cambio: Si está instalada, impide actualizar. Desaparece también su función pg_old_snapshot_time_mapping().
     arreglo: DROP EXTENSION old_snapshot; antes de subir.
     gravedad: alta
     confianza: segura
     extra: true
     detectar:
-      - patron: '\bEXTENSION\s+(IF\s+(NOT\s+)?EXISTS\s+)?"?old_snapshot\b'
+      - patron: '\bEXTENSION\s+(IF\s+(NOT\s+)?EXISTS\s+)?"?old_snapshot\b|\bpg_old_snapshot_time_mapping\b'
       - consulta: select 'extensión ' || extname, 'versión ' || extversion from pg_extension where extname = 'old_snapshot'
+  - id: PG17-FUNCIONES-SQLJSON
+    titulo: json_value(), json_exists() y json_query() pasan a ser sintaxis SQL/JSON
+    cambio: Sin esquema ya no llaman a una función propia con ese nombre. El segundo argumento se lee como una ruta jsonpath. También ocurre con json_table(), json_scalar(), json_serialize() y merge_action().
+    arreglo: Escribe el esquema en cada llamada, cambia el nombre de la función propia o usa la sintaxis nueva con una ruta como '$.clave'.
+    gravedad: alta
+    confianza: probable
+    extra: true
+    condicion_bd:
+      consulta: select exists (select 1 from pg_proc where oid >= 16384 and proname in ('json_value', 'json_exists', 'json_query', 'json_table', 'json_scalar', 'json_serialize', 'merge_action'))
+      motivo: No hay funciones propias con esos nombres.
+    detectar:
+      - patron: '(?<![\w."$>:])(json_(value|exists|query|table|scalar|serialize)|merge_action)\s*\('
+  - id: PG17-FUNCIONES-TAPADAS
+    titulo: Funciones propias tapadas por otras nuevas de PostgreSQL 17
+    cambio: Aparecen random(mínimo, máximo), to_bin(), to_oct(), uuid_extract_version() y xmltext(), entre otras. Si una función propia tiene el mismo nombre y los mismos argumentos, las llamadas sin esquema pasan a usar la del sistema.
+    arreglo: Escribe el esquema en cada llamada o cambia el nombre de la función propia.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          with nuevas(nombre, args) as (values
+            ('jsonb_populate_record_valid', 'anyelement,jsonb'), ('random', 'integer,integer'), ('random', 'bigint,bigint'),
+            ('random', 'numeric,numeric'), ('to_bin', 'integer'), ('to_bin', 'bigint'), ('to_oct', 'integer'), ('to_oct', 'bigint'),
+            ('unicode_assigned', 'text'), ('unicode_version', ''), ('uuid_extract_timestamp', 'uuid'),
+            ('uuid_extract_version', 'uuid'), ('xmltext', 'text')
+          ), propias as (
+            select p.oid, p.proname, regexp_replace(p.proname, '(\W)', '\\\1', 'g') as patron
+            from pg_proc p join nuevas n on n.nombre = p.proname
+            cross join generate_series(p.pronargs::int - p.pronargdefaults, p.pronargs::int) k
+            where p.oid >= 16384 and p.pronamespace <> 'pg_catalog'::regnamespace
+              and array_to_string((p.proargtypes::oid[])[0:k - 1]::regtype[], ',') = n.args
+          )
+          select distinct 'función ' || oid::regprocedure::text, 'mismo nombre y argumentos que la nueva función del sistema'
+          from propias where not exists (select 1 from pg_depend e where e.objid = propias.oid and e.deptype = 'e')
+          union
+          select 'función ' || f.oid::regprocedure::text, 'llama a ' || p.proname || '() sin esquema'
+          from propias p join pg_proc f on f.oid >= 16384 and f.oid <> p.oid
+            and case when strpos(lower(f.prosrc), lower(p.proname)) > 0 then f.prosrc ~* ('(?<![\w."])' || p.patron || '\s*\(') end
+  - id: PG17-MAINTAIN
+    titulo: Aparece el privilegio MAINTAIN en las tablas
+    cambio: El dueño tiene un privilegio más, que se escribe con la letra m. Cambian los recuentos y las listas que salen de aclexplode(), acldefault() y relacl.
+    arreglo: Contempla MAINTAIN en el código que cuenta o interpreta permisos.
+    gravedad: baja
+    extra: true
+    detectar:
+      - patron: '\b(aclexplode|acldefault)\s*\('

@@ -2,7 +2,7 @@
 PG14-FUNCIONES-ARRAY: {mal: ["CREATE AGGREGATE a(anyelement) (SFUNC = array_append, STYPE = anyarray)"], bien: ["select array_append(x, 1)"]}
 PG14-TO-TSQUERY: {mal: ["select to_tsquery('a_b')"], bien: ["select plainto_tsquery('a')"]}
 PG14-EXTRACT-NUMERIC: {mal: ["select extract(epoch from now())"], bien: ["select date_part('hour', now())"]}
-PG14-FACTORIAL-OPERADORES: {mal: ["select 5 !;", "select !! 5", "select numeric_fac(5)"], bien: ["select a != b", "select a !~ b", "select a !~~ b"]}
+PG14-FACTORIAL-OPERADORES: {mal: ["select 5 !;", "select !! 5", "select numeric_fac(5)", "select (n::bigint\n !) into total"], bien: ["select a != b", "select a !~ b", "select a !~~ b", "select !! plainto_tsquery('a')", "select !!('a'::tsquery)", "select f(5) /* antes: n ! */"]}
 PG14-FACTORIAL-NEGATIVOS: {mal: ["select factorial(-1)"], bien: ["select factorial(5)"]}
 PG14-PARAMETROS-PROPIOS: {mal: ["select set_config('app.mi-clave', '1', false)"], bien: ["select current_setting('app.mi_clave')"]}
 PG14-PASSWORD-ENCRYPTION: {mal: ["set password_encryption = on"], bien: ["select password from usuarios"]}
@@ -11,7 +11,7 @@ PG14-CREATE-LANGUAGE: {mal: ["create language 'plperl'"], bien: ["create functio
 PG14-PG-STANDBY: {lenguaje: conf, mal: ["restore_command = 'pg_standby /wal %f %p %r'"], bien: ["hot_standby = on"]}
 PG14-NORMAL-RAND: {mal: ["select normal_rand(-1, 0, 1)"], bien: ["select normal_rand(10, 0, 1)"]}
 PG15-ESQUEMA-PUBLIC: {mal: ["create database tienda"], bien: ["create schema tienda"]}
-PG15-BACKUP-EXCLUSIVO: {mal: ["select pg_start_backup('x')"], bien: ["select pg_backup_start('x')", "-- pg_start_backup", "/* /* */ pg_start_backup */ select 1"]}
+PG15-BACKUP-EXCLUSIVO: {mal: ["select pg_start_backup('x')", "select * from PG_Catalog . pg_START_backup ('x')", 'select "pg_catalog"."pg_stop_backup"()'], bien: ["select pg_backup_start('x')", "-- pg_start_backup", "/* /* */ pg_start_backup */ select 1", "select control.pg_is_in_backup()", 'select "control"."pg_is_in_backup"()']}
 PG15-PLPYTHON2: {mal: ["create function f() returns int language plpythonu as $$ return 1 $$"], bien: ["language plpython3u", "create extension hstore_plpython3u"]}
 PG15-ARRAY-TO-TSVECTOR: {mal: ["select array_to_tsvector(x)"], bien: ["select to_tsvector(x)"]}
 PG15-CHR-NEGATIVO: {mal: ["select chr(-1)"], bien: ["select chr(65)"]}
@@ -23,58 +23,233 @@ PG15-RANDOM: {mal: ["select setseed(0.5)"], bien: ["select random()"]}
 PG15-SNAPSHOTS: {lenguaje: shell, mal: ["pg_dump -j4 --no-synchronized-snapshots db"], bien: ["pg_dump -j4 db"]}
 PG15-PSQL-TRANSACCION: {lenguaje: shell, mal: ["psql --single-transaction -f a.sql", "psql -1 -f a.sql"], bien: ["psql -v ON_ERROR_STOP=1 --single-transaction -f a.sql"]}
 PG16-CURSOR-NOMBRE:
-  mal: ["create function f() returns refcursor as $$ declare c cursor for select 1; begin open c; return c; end $$"]
-  bien: ["create function f() returns int as $$ declare c cursor for select 1; begin open c; return 1; end $$"]
+  mal:
+    - "create function f() returns refcursor as $$ declare c cursor for select 1; begin open c; return c; end $$"
+    - "create function f() returns text as $$ declare c cursor for select 1; begin open c; execute 'FETCH NEXT FROM c' into v; end $$"
+    - "create function f() returns text as $$ declare c no scroll cursor (n int) for select n; begin open c(1); return c::text; end $$"
+  bien:
+    - "create function f() returns int as $$ declare c cursor for select 1; begin open c; return 1; end $$"
+    - "create function f() returns refcursor as $$ declare c cursor for select 1; begin c := 'c'; open c; return c; end $$"
+    - "create function f() returns text as $$ declare c cursor for select 1; begin c := 'c'; open c; execute 'FETCH NEXT FROM c' into v; return c::text; end $$"
+    - "create function f() returns int as $$ declare c cursor for select 1; begin open c; fetch c into v; close c; return v; end $$"
+    - "create function f() returns int as $$ declare c cursor for select 1; begin open c; end $$; create function g() returns text as $$ select c::text from t $$"
 PG16-REINDEX-DATABASE: {mal: ["reindex database tienda", "reindex (verbose) database tienda"], bien: ["reindex table a"]}
 PG16-WALINSPECT: {mal: ["select * from pg_get_wal_stats_till_end_of_wal('0/1')"], bien: ["select * from pg_get_wal_stats('0/1', '0/2')"]}
 PG16-VISTAS-ON-SELECT: {mal: ['create rule "_RETURN" as on select to a do instead select 1'], bien: ["create rule r as on insert to a do nothing"]}
-PG16-LC-COLLATE: {mal: ["show lc_collate", "select current_setting('lc_ctype')"], bien: ["select datcollate from pg_database"]}
+PG16-LC-COLLATE:
+  mal: ["show lc_collate", "select current_setting('lc_ctype')", "select current_setting('LC_Collate', true) is null", "execute 'show ' || 'lc_' || 'ctype'"]
+  bien: ["select datcollate from pg_database", "show lc_monetary", "select coalesce(current_setting('lc_collate', true), (select datcollate from pg_database limit 1))"]
 PG16-HERENCIA-GRANT: {mal: ["alter role ana noinherit"], bien: ["alter role ana login"]}
 PG16-POSTMASTER: {lenguaje: shell, mal: ["/usr/bin/postmaster -D /datos"], bien: ["cat /datos/postmaster.pid", "postgres -D /datos"]}
-PG17-INTERVALO-AGO: {mal: ["select interval '1 day ago 2 hours'"], bien: ["select interval '1 day 2 hours ago'"]}
+PG17-INTERVALO-AGO:
+  mal: ["select interval '1 day ago 2 hours'", "v := '3 hours' || ' AGO ' || '15 minutes'; return v::interval;", "select (v || ' ago' || ' 12 hours')::interval"]
+  bien: ["select interval '1 day 2 hours ago'", "select (v || ' 12 hours' || ' ago')::interval", "select n || ' days ago ' || nombre, '1 day'::interval"]
 PG17-SESSION-AUTHORIZATION: {mal: ["set session authorization ana"], bien: ["set role ana"]}
-PG17-ADMINPACK: {mal: ["create extension adminpack"], bien: ["create extension hstore"]}
+PG17-ADMINPACK: {mal: ["create extension adminpack", "select pg_catalog . pg_file_unlink ( f )", "select pg_file_write('a', 'b', true)"], bien: ["create extension hstore", "select pg_read_file('a')", "select util.pg_file_write('a')"]}
 PG17-FSYNC-WRITETHROUGH: {lenguaje: conf, mal: ["wal_sync_method = fsync_writethrough"], bien: ["wal_sync_method = fsync", "# fsync_writethrough"]}
 PG17-WALFILE: {mal: ["select pg_walfile_name(pg_current_wal_lsn())"], bien: ["select pg_current_wal_lsn()"]}
-PG17-ELEMENT-TYPES: {mal: ["select domain_default from information_schema.element_types"], bien: ["select domain_default from information_schema.domains"]}
+PG17-ELEMENT-TYPES: {mal: ["select domain_default from information_schema.element_types", "select domain_default from information_schema . \"element_types\""], bien: ["select domain_default from information_schema.domains", "select domain_default from colegio.element_types"]}
 PG17-PGROWLOCKS: {mal: ["select * from pgrowlocks('a')"], bien: ["select * from pg_locks"]}
-PG17-BGWRITER: {mal: ["select buffers_backend from pg_stat_bgwriter"], bien: ["select buffers_clean from pg_stat_bgwriter", "select buffers_backend from mi_tabla"]}
-PG17-CHECKPOINTER: {mal: ["select checkpoints_req from pg_stat_bgwriter"], bien: ["select num_requested from pg_stat_checkpointer"]}
+PG17-BGWRITER: {mal: ["select buffers_backend from pg_stat_bgwriter", 'select buffers_backend from "pg_catalog"."pg_stat_bgwriter"'], bien: ["select buffers_clean from pg_stat_bgwriter", "select buffers_backend from mi_tabla", "select buffers_backend from historico.pg_stat_bgwriter", 'select buffers_backend from "historico"."pg_stat_bgwriter"']}
+PG17-CHECKPOINTER: {mal: ["select checkpoints_req from pg_stat_bgwriter", "execute format('select %I from %I.%I', 'checkpoints' || '_req', 'pg_catalog', 'pg_stat_bgwriter')"], bien: ["select num_requested from pg_stat_checkpointer", "select checkpoints_req from historico.pg_stat_bgwriter"]}
 PG17-STAT-STATEMENTS: {mal: ["select blk_read_time from pg_stat_statements"], bien: ["select blk_read_time from pg_stat_database", "select shared_blk_read_time from pg_stat_statements"]}
 PG17-STATTARGET: {mal: ["select attstattarget from pg_attribute"], bien: ["select attname from pg_attribute"]}
 PG17-ICU-LOCALE: {mal: ["select daticulocale from pg_database"], bien: ["select datlocale from pg_database"]}
 PG17-PROGRESO-VACUUM: {mal: ["select num_dead_tuples from pg_stat_progress_vacuum"], bien: ["select n_dead_tup from pg_stat_user_tables"]}
 PG17-SLRU: {mal: ["select * from pg_stat_slru"], bien: ["select * from pg_stat_io"]}
 PG18-CHECKSUMS: {lenguaje: shell, mal: ["initdb -D /datos", "pg_ctl -D /datos initdb"], bien: ["for f in pg_ctl psql initdb createdb; do", "initdb --no-data-checksums -D /datos", "# initdb -D /datos"]}
-PG18-ZONAS-ABREVIADAS: {mal: ["select now() at time zone 'CET'"], bien: ["select now() at time zone 'UTC'", "select now() at time zone 'Europe/Madrid'"]}
+PG18-ZONAS-ABREVIADAS:
+  mal: ["select now() at time zone 'IST'", "select (t || ' IST')::timestamptz", "select (t || ' ' || 'IST')::timestamptz", "select to_timestamp(t || ' PST', 'YYYY-MM-DD HH24:MI TZ')", "select timestamptz '2024-01-15 12:00 CST'"]
+  bien: ["select now() at time zone 'UTC'", "select now() at time zone 'Europe/Madrid'", "select now() at time zone 'CET'", "select codigo from paises where codigo = 'IST'", "select (t || ' Asia/Kolkata')::timestamptz", "select 'el ist' , now()::timestamptz", "select '10 USD', now()::timestamptz"]
 PG18-MD5: {mal: ["set password_encryption = 'md5'", "alter role a password 'md50123456789abcdef0123456789abcdef'"], bien: ["select md5('a')", "set password_encryption = 'scram-sha-256'"]}
 PG18-VACUUM-HERENCIA: {mal: ["vacuum pedidos;", "select 1; analyze pedidos;"], bien: ["explain analyze select 1", "vacuum only pedidos", "analyze:"]}
 PG18-COPY-CSV: {mal: ["copy a from '/a.csv' with (format csv)"], bien: ["copy a to '/a.csv' with (format csv)", "copy a from '/a.txt'"]}
-PG18-UNLOGGED-PARTICIONADA: {mal: ["create unlogged table a (d date) partition by range (d)"], bien: ["create unlogged table a (d date); create table b (d date) partition by range (d)"]}
-PG18-TRIGGER-ROL: {mal: ["set local role ana", "set role ana"], bien: ["create role ana"]}
+PG18-UNLOGGED-PARTICIONADA:
+  mal: ["create unlogged table a (d date) partition by range (d)", "execute 'create ' || 'unlogged' || E'\\n table a (d date) partition  by range (d)';"]
+  bien: ["create unlogged table a (d date); create table b (d date) partition by range (d)", "execute 'create unlogged table a (d date)';"]
+PG18-TRIGGER-ROL: {mal: ["set local role ana", "set role ana"], bien: ["create role ana", "reset role"]}
 PG18-FK-RESTRICT-SQLSTATE:
-  mal: ["exception when foreign_key_violation then null;", "if sqlstate = '23503' then"]
-  bien: ["exception when foreign_key_violation or restrict_violation then null;", "if sqlstate in ('23503', '23001') then"]
-PG18-GRANT-RULE: {mal: ["grant rule on a to ana", "grant select, rule on a to ana"], bien: ["grant select on a to ana"]}
-PG18-MEMORY-CONTEXTS-PARENT: {mal: ["select parent from pg_backend_memory_contexts"], bien: ["select parent from categorias"]}
+  mal: ["exception when foreign_key_violation then null;", "if sqlstate = '23503' then", "if sqlerrm like '%violates foreign key constraint%' then"]
+  bien: ["exception when foreign_key_violation or restrict_violation then null;", "if sqlstate in ('23503', '23001') then", "exception when integrity_constraint_violation then null;", "if sqlerrm like '%violates check constraint%' then"]
+PG18-GRANT-RULE:
+  mal: ["grant rule on a to ana", "grant select, rule on a to ana", "execute 'grant rule on a to ana'", "execute format('GRANT %s ON %I TO ana', 'rule', t)", "select has_table_privilege('ana', 'a', 'RULE')", "p text[] := array['select', 'rule'];", "foreach p in array '{select,rule,trigger}'::text[] loop", "unnest(array['SELECT','INSERT','RULE','TRIGGER'])"]
+  bien: ["grant select on a to ana", "return 'GRANT RULE ON a: ' || p;", "-- grant rule on a to ana", "case tipo when 'trigger' then 1 when 'rule' then 2 end", "tipo in ('view', 'trigger', 'rule')", "select rule, update from reglas", "execute format('GRANT %s ON %I TO ana', 'select', t)", "create rule r as on insert to a do nothing"]
+PG18-MEMORY-CONTEXTS-PARENT:
+  mal: ["select parent from pg_backend_memory_contexts", "execute 'select 1 from pg_catalog.pg_backend_memory_contexts where parent = ''a'''"]
+  bien: ["select parent from categorias", "return 'La columna parent de pg_backend_memory_contexts indica el contexto';", "select path from pg_backend_memory_contexts"]
 PG18-MEMORY-CONTEXTS-LEVEL: {mal: ["select level from pg_backend_memory_contexts"], bien: ["select level from menu"]}
 PG19-RADIUS: {lenguaje: conf, mal: ["host all all 0.0.0.0/0 radius radiusservers=a"], bien: ["host all all 0.0.0.0/0 scram-sha-256"]}
-PG19-CONFORMING-STRINGS: {mal: ["set standard_conforming_strings = off"], bien: ["set standard_conforming_strings = on"]}
+PG19-CONFORMING-STRINGS:
+  mal:
+    - "set standard_conforming_strings = off"
+    - "alter role ana set \"standard_conforming_strings\" to 'off'"
+    - "alter database tienda set standard_conforming_strings = false"
+    - "select set_config('standard_conforming_strings', 'off', true)"
+    - "select set_config('standard_conforming_' || 'strings', 'off', true)"  # cambio 3 de motor.md
+    - "set escape_string_warning = off"
+    - "select set_config('escape_string_' || 'warning', 'off', true)"  # cambio 3 de motor.md
+  bien:
+    - "set standard_conforming_strings = on"
+    - "select set_config('standard_conforming_strings', 'on', true)"
+    - "show standard_conforming_strings"
+    - "select escape_string_warning from mi_tabla"  # cambio 2 de motor.md
 PG19-BTREE-GIST-INET: {mal: ["create index on a using gist (ip gist_inet_ops)"], bien: ["create index on a using gist (ip inet_ops)"]}
-PG19-COPY-WHERE: {mal: ["copy a from '/a' where ctid is not null"], bien: ["copy a from '/a' where id > 1", "copy a from '/a'; select 1 from b where ctid is null", "COPY-ing x from b where ctid is null"]}
-PG19-JSON-ARRAY: {mal: ["select json_array(select 1)"], bien: ["select json_array(1, 2)"]}
-PG19-SYNC-ERROR-COUNT: {mal: ["select sync_error_count from pg_stat_subscription_stats"], bien: ["select apply_error_count from pg_stat_subscription_stats"]}
+PG19-COPY-WHERE:
+  mal:
+    - "copy a from '/a' where ctid is not null"
+    - "copy a from program 'echo 7; echo 8' where id > 7 and tableoid is not null"
+    - "execute 'copy a from ' || quote_literal(f) || ' where ctid is not null'"
+  bien:
+    - "copy a from '/a' where id > 1"
+    - "copy a from '/a'; select 1 from b where ctid is null"
+    - "copy a from program 'echo 7; echo 8' where id > 1; select 1 from b where ctid is null"
+    - "execute 'copy a from ''/a'''; select 'x' from b where ctid is null"
+    - "COPY-ing x from b where ctid is null"
+    - "copy a from '/a' where tableoid_origen = 1"
+PG19-JSON-ARRAY:
+  mal:
+    - "select json_array(select 1)"
+    - "select coalesce(json_array(select id from t)::text, 'nada')"
+    - "select coalesce(json_array(select id from t), 'null'), '[]'"
+  bien:
+    - "select json_array(1, 2)"
+    - "select coalesce(json_array(select id from t where a = 1 order by id)::text, '[]')"
+    - "select coalesce(json_array(select id from t returning jsonb), '[]'::jsonb)"
+PG19-SYNC-ERROR-COUNT:
+  mal:
+    - "select sync_error_count from pg_stat_subscription_stats"
+    - "execute 'select sum(sync_error' || '_count) from pg_stat_subscription_stats' into r"  # cambio 3 de motor.md
+  bien:
+    - "select apply_error_count from pg_stat_subscription_stats"
+    - "select sync_error_count from mi_tabla"
+    - "select case when v >= 190000 then 'sync_table_error_count' else 'sync_error_count' end; select * from pg_stat_subscription_stats"
 PG19-ESPERA-BUFFERPIN: {mal: ["select 1 from pg_stat_activity where wait_event_type = 'BufferPin'"], bien: ["select wait_event from pg_stat_activity"]}
 PG19-ESPERA-BUFFERCONTENT: {mal: ["select 1 from pg_stat_activity where wait_event = 'BufferContent'"], bien: ["select wait_event from pg_stat_activity"]}
 PG19-CROSSTABVIEW: {mal: ["select a, b, c from t \\crosstabview"], bien: ["select * from crosstab('select 1')"]}
 PG19-FUZZYSTRMATCH: {mal: ["select soundex(nombre)"], bien: ["select levenshtein(a, b)"]}
 PG14-SSL-COMPRESION: {mal: ["select compression from pg_stat_ssl"], bien: ["select compression from archivos"]}
-PG15-DATLASTSYSOID: {mal: ["select datlastsysoid from pg_database"], bien: ["select datname from pg_database"]}
+PG15-DATLASTSYSOID: {mal: ["select datlastsysoid from pg_database"], bien: ["select datname from pg_database", "select max(datlastsysoid) from control.bases"]}
 PG15-GEOMETRICAS: {mal: ["select path_center(p)"], bien: ["select center(c)"]}
 PG17-FUNCIONES-ESTADISTICAS: {mal: ["select pg_stat_get_bgwriter_timed_checkpoints()"], bien: ["select pg_stat_get_bgwriter_buf_written_clean()"]}
 PG17-FUNCIONES-INTERNAS: {mal: ["select pg_read_file_old('a')"], bien: ["select pg_read_file('a')"]}
-PG17-EXT-OLD-SNAPSHOT: {mal: ["create extension old_snapshot"], bien: ["set old_snapshot_threshold = 1"]}
-PG18-STAT-IO: {mal: ["select reads * op_bytes from pg_stat_io"], bien: ["select op_bytes from mi_tabla"]}
-PG18-STAT-WAL: {mal: ["select wal_write from pg_stat_wal"], bien: ["select wal_records from pg_stat_wal"]}
-PG18-ATTCACHEOFF: {mal: ["select attcacheoff from pg_attribute"], bien: ["select attname from pg_attribute"]}
+PG17-EXT-OLD-SNAPSHOT: {mal: ["create extension old_snapshot", "select * from public.pg_old_snapshot_time_mapping()"], bien: ["set old_snapshot_threshold = 1"]}
+PG18-STAT-IO:
+  mal: ["select reads * op_bytes from pg_stat_io", 'select max(OP_BYTES) from "pg_catalog" . /* E/S */ PG_STAT_IO', "select io.op_bytes from a, pg_stat_io io"]
+  bien: ["select op_bytes from mi_tabla", "select op_bytes from metricas.pg_stat_io", "return 'Revisa op_bytes de pg_stat_io';", "select read_bytes from pg_stat_io"]
+PG18-STAT-WAL:
+  mal: ["select wal_write from pg_stat_wal", "col := 'wal_' || 'sync'; execute 'select ' || col || '_time from pg_stat_wal' into r;", "execute format('select %I from pg_stat_wal', 'wal_' || c) into v;"]
+  bien: ["select wal_records from pg_stat_wal", "/* wal_write */ select wal_records from pg_stat_wal", "select wal_write from metricas", "select wal_write from metricas.pg_stat_wal"]
+PG18-ATTCACHEOFF:
+  mal: ["select attcacheoff from pg_attribute", "declare r pg_attribute%rowtype; begin if r.attcacheoff = -1 then"]
+  bien: ["select attname from pg_attribute", "select attcacheoff from mi_tabla", "return 'Revise attcacheoff antes de actualizar';"]
 PG19-MULE-INTERNAL: {mal: ["select convert(x, 'MULE_INTERNAL', 'UTF8')", "select mic_to_latin1(1, 2, x, y, 3)"], bien: ["select convert(x, 'LATIN1', 'UTF8')"]}
+
+PG14-OPERADORES-CONTENCION:
+  mal: ["select 1 from z where z.area ~ p and p = '(1,1)'::point", "create function f(p point) returns bool as $$ select p @ c from z $$", "select circle(p, 1) ~ q", "create function f(a box) returns bool as $$ select x /* c */ ~ /* d */ a $$"]
+  bien: ["select t ~ patron from a", "create function f(p point) returns int as $$ select @ length(t) $$", "select a ~ '^x', '(1,1)'::point", "select a !~ b, a ~* b, a ~~ b, a @> p, '(1,1)'::point", "select 1 where @ x > 2 and ~ y = 3 and p = '(1,1)'::point", "select path ~ patron from rutas", "select lon <@> lat, '(1,1)'::point"]
+PG14-REGEX-DW:
+  mal: ["select regexp_replace(x, '\\D', '*', 'gn')", "select regexp_matches(x, '^\\W+', 'n')", "select x ~ '(?n)^\\D+$'"]
+  bien: ["select regexp_replace(x, '\\D', '', 'g')", "select regexp_replace(x, '\\D', 'n')", "select regexp_replace(x, '\\d', '*', 'gn')", "select regexp_matches(x, '\\D', 'gi')", "select regexp_replace(x, '\\D', '', 'g'), 'n'"]
+PG14-REGEX-RANGO-W:
+  mal: ["select regexp_replace(t, '[\\w-z]', '')", "select t ~ '^[.\\w-a]+$'"]
+  bien: ["select t ~ '[\\w-]'", "select t ~ '[\\w\\-z]'", "select t ~ '[\\w.-]+@[\\w-]+\\.[a-z]'", "select t ~ '\\w-z'", "select t ~ '[a-z]\\w-z'", "select t ~ '[\\W-z]'"]
+PG15-TIPO-CHAR: {mal: ["select t::\"char\"::text"], bien: ["select 'r'::\"char\"", "select t::char(1)", "select c.relkind = 'r'::\"char\""]}
+PG15-NUMEROS-CONCATENADOS:
+  mal: ["execute 'select 1 from a where id=' || n || 'AND b'", "execute format('select 1 from a where id > %sOR b', n)", "execute 'a where id = ' || f(n)\n || 'order by 1'"]
+  bien: ["execute 'where id=' || n || ' AND b'", "execute 'where ' || 'AND b'", "execute format('where id > %s OR b', n)", "select a || 'Orden ' || b", "select a || 'android '", "select format('%send money', a)", "select a || 'ORDEN '"]
+PG16-SYSTEM-USER:
+  mal: ["select system_user into v from accesos", "insert into accesos (system_user, d) values (1, 2)", "create table a (system_user text)"]
+  bien: ["select a.system_user from accesos a", "insert into accesos (\"system_user\") values (1)", "select usuario as system_user from a", "select 'system_user'", "select mi_system_user, system_user_id from a"]
+PG16-FUNCIONES-SQLJSON: {mal: ["select json_array(a, b)"], bien: ["select public.json_array(a, b)", "select json_array_length(a), json_array_elements(b)", "select json_agg(a)", "select 'x' as json_array"]}
+PG16-ENTEROS-TEXTO:
+  mal: ["begin perform p::int; exception when invalid_text_representation then return false; end"]
+  bien: ["begin perform p::date; exception when invalid_text_representation then return false; end", "select p::int"]
+PG17-FUNCIONES-SQLJSON: {mal: ["select json_value(a, 'b')", "select JSON_EXISTS (a, 'b')"], bien: ["select public.json_value(a, 'b')", "select \"json_exists\"(a, 'b')", "select jsonb_path_exists(a, '$.b')", "select mi_json_value(a)", "select json_value from a"]}
+PG17-MAINTAIN: {mal: ["select * from aclexplode(relacl)"], bien: ["select has_table_privilege('a', 'select')"]}
+PG19-JIT:
+  mal: ["show jit", "select current_setting('jit')"]
+  bien: ["set jit = off", "select jit from t", "select current_setting('jit_above_cost')"]
+PG19-CAST-UUID-BYTEA:
+  mal: ["create cast (uuid as bytea) with function f(uuid)", "create cast (bytea as uuid) with inout"]
+  bien: ["create cast (uuid as text) with inout", "select cast(x as uuid)"]
+PG19-IGNORE-RESPECT:
+  mal:
+    - "select count(*) ignore from t"
+    - "select count(*) filter (where a < 1) ignore into r from t"
+    - "select a.b::text respect from a"
+    - "select t.respect from (select count(*) respect from a) t"
+  bien:
+    - "select count(*) as ignore from t"
+    - "select ignore from t"
+    - "select a, ignore from t"
+    - "select distinct respect from t"
+    - "select a + ignore from t"
+    - "select x.ignore from x"
+    - "select * from (select 1) ignore where true"
+    - "select first_value(a) ignore nulls over (order by b) from t"
+    - "select 1; -- we ignore from now on"
+    - "select 1 from a where b; insert ignore into t values (1)"
+    - "raise notice 'filas que se ignore from t'"
+PG19-VISTAS-COLUMNAS-NUEVAS:
+  mal:
+    - "return query select * from pg_stat_wal"
+    - "return query execute 'select * from pg_available_extensions where name = $1' using p"
+    - "insert into historico select * from pg_stat_database_conflicts where datname = 'a'"
+    - "insert into historico (a, b) select * from pg_stat_wal"
+    - "insert into historico select now(), s.* from pg_catalog.pg_stat_user_tables s"
+    - "create function f() returns table(a bigint, b bigint) language sql as $$ select * from pg_stat_wal $$"
+  bien:
+    - "select * from pg_stat_wal"
+    - "select * into fila from pg_available_extensions where name = p"
+    - "insert into historico select wal_records from pg_stat_wal"
+    - "insert into historico select * from mi_tabla; select * from pg_stat_wal"
+    - "return query select * from pg_stat_activity"
+    - "insert into metrica(nombre, sql) values ('wal', $$ select * from pg_stat_wal $$)"
+    - "insert into t select count(*) from pg_stat_user_tables"
+    - "insert into t select * from pg_stat_wal_propia"
+PG19-LEMATIZADOR-NEERLANDES:
+  mal:
+    - "select to_tsvector('dutch', a)"
+    - "select to_tsquery('pg_catalog.dutch'::regconfig, a)"
+    - "set default_text_search_config = 'pg_catalog.dutch'"
+  bien:
+    - "select to_tsvector('simple', a) -- antes 'dutch'"
+    - "select 'dutch' as idioma"
+    - "select to_tsvector('english', a) from t where idioma = 'dutch people'"
+PG19-TOAST-LZ4:
+  mal: ["select pg_column_compression(a) from t", "show default_toast_compression"]
+  bien: ["create table t (a text compression pglz); select pg_column_compression(a) from t", "select pg_column_size(a) from t"]
+PG19-LOG-LOCK-WAITS:
+  mal: ["show log_lock_waits", "select setting from pg_settings where name = 'log_lock_waits'"]
+  bien: ["select log_lock_waits from ajustes"]
+PG18-NOT-NULL-CATALOGO:
+  mal: ["select count(*) from pg_constraint where conrelid = t", "for c in select conname from pg_constraint where conrelid = t and contype <> 'p' loop", "select conname from pg_catalog.pg_constraint c join pg_class r on r.oid = c.conrelid", "select 1 from information_schema.table_constraints where constraint_name ~ '^\\d+_\\d+_\\d+_not_null$'", "create table hija () inherits (madre); alter table hija alter x drop not null;"]
+  bien: ["select count(*) from pg_constraint where conrelid = t and contype in ('p', 'f')", "if not exists (select 1 from pg_constraint where conname = 'a_fk') then", "select 1 from pg_constraint where 'c' = contype", "select 1 from pg_constraint c where c.contype::text = 'u'", "select conrelid from pg_constraint where confrelid = t", "select 1 from pg_constraint where contype <> 'n'", "alter table a alter b drop not null", "select constraint_name from information_schema.table_constraints where constraint_type = 'PRIMARY KEY'"]
+PG18-CATALOGO-ASTERISCO:
+  mal: ["return query select * from pg_stat_wal;", "insert into historico select now(), * from pg_stat_database", "insert into h (a, b) select * from pg_catalog.pg_stat_user_tables", "create function f() returns table (a bigint) language sql as $$ select * from pg_stat_io $$"]
+  bien: ["select * from pg_stat_wal", "return query select wal_records from pg_stat_wal;", "insert into h select count(*) from pg_class", "return query select * from informes.pg_stat_wal;", "for r in select * from pg_attribute loop", "create function f() returns setof pg_stat_io as $$ begin return query select * from pg_stat_io; end $$", "insert into h select * from pg_stat_activity"]
+PG18-TIMEZONE-ABBREVS: {mal: ["select * from pg_timezone_abbrevs()", "select 1 from pg_catalog.pg_timezone_abbrevs () z"], bien: ["select * from pg_timezone_abbrevs", "select * from pg_timezone_names()"]}
+PG18-STRIP-NULLS-FIRMA:
+  mal: ["select to_regprocedure('jsonb_strip_nulls(jsonb)')", "select ('json_strip_nulls' || '(json)')::regprocedure", "grant execute on function jsonb_strip_nulls(jsonb) to ana"]
+  bien: ["select jsonb_strip_nulls(ficha) from a", "select to_regprocedure('jsonb_strip_nulls(jsonb,boolean)')", "select json_strip_nulls('{}'::json)"]
+PG18-EXPLAIN-FILAS:
+  mal: ["n := (j -> 0 -> 'Plan' ->> 'Actual Rows')::int;", "execute 'explain (analyze) ' || q into l; return substring(l from 'rows=(\\d+) loops');", "select substring(l from 'actual.*rows=([0-9.]+)')"]
+  bien: ["n := (j -> 0 -> 'Plan' ->> 'Actual Rows')::numeric;", "execute 'explain ' || q into l; return substring(l from 'rows=(\\d+)');", "n := (j -> 0 -> 'Plan' ->> 'Plan Rows')::int;"]
+PG18-EXPLAIN-BUFFERS:
+  mal: ["for l in execute 'explain (analyze, costs off) select 1' loop", "execute 'explain analyze ' || q into l;"]
+  bien: ["explain analyze select 1", "for l in execute 'explain (analyze, buffers off) select 1' loop", "execute 'explain (costs off) ' || q into l;", "execute 'analyze a';"]
+PG18-XPATH-ERROR:
+  mal: ["begin perform xpath(r, d); exception when internal_error then null; end", "begin perform xpath(r, d); exception when sqlstate 'XX000' then null; end"]
+  bien: ["begin perform f(r); exception when internal_error then null; end", "begin perform xpath(r, d); exception when others then null; end", "begin perform xpath(r, d); exception when internal_error or sqlstate '10608' then null; end"]
+PG18-TRIMESTRE-INTERVALO:
+  mal: ["create function f(i interval) returns numeric as $$ select extract(quarter from i) $$", "select date_part('quarter', interval '-4 months')"]
+  bien: ["create function f(d date) returns numeric as $$ select extract(quarter from d) $$", "select extract(month from interval '-4 months')"]
+PG18-YA-NO-FALLA:
+  mal: ["select (j -> 'edad')::int into v; exception when invalid_parameter_value then", "select 1 from a where b like p; exception when feature_not_supported then", "return extract(week from i); exception when feature_not_supported then"]
+  bien: ["select (j -> 'edad')::int from a", "select (j ->> 'edad')::int into v; exception when invalid_parameter_value then", "select 1 from a where b like p", "select extract(week from d) from a"]
+PG18-IO-CONCURRENCY:
+  mal: ["select current_setting('effective_io_concurrency')", "show maintenance_io_concurrency"]
+  bien: ["set effective_io_concurrency = 200", "alter system set effective_io_concurrency = 200"]
+PG18-LEMATIZADOR:
+  mal: ["select to_tsvector('english', a)", "create index i on a using gin (to_tsvector('german'::regconfig, b))", "select tsvector_update_trigger('v', 'pg_catalog.english', 'a')"]
+  bien: ["select to_tsvector('simple', a)", "select to_tsvector('spanish', a)", "select 1 from idiomas where nombre = 'english'"]

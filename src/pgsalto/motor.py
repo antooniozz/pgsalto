@@ -15,6 +15,9 @@ from .modelos import GRAVEDADES, Fuente, Hallazgo, Patron, Regla, Resultado, pon
 VENTANA_SALVO = 5  # líneas alrededor de la coincidencia donde se busca la excepción
 VENTANA_VERSION = 40
 _MIRA_VERSION = re.compile(r"server_version|version_num\b", re.IGNORECASE)
+# Dos cadenas seguidas unidas con || en SQL, o con + y . en los demás lenguajes.
+_UNION = re.compile(r"""['"]\s*(\|\||[+.])\s*[eErRuUbBfF]{0,2}['"]""")
+_ESCAPE = re.compile(r"(?<!\\)\\[nrt]")  # \n, \r y \t escritos dentro de una cadena
 
 
 class _Texto:
@@ -27,6 +30,7 @@ class _Texto:
         self.inicios = [0] + [i + 1 for i, ch in enumerate(fuente.texto) if ch == "\n"]
         self.lineas = fuente.texto.splitlines()
         self._vistas: dict[tuple, str] = {}
+        self._unidas: dict[str | None, tuple[str, list[int]] | None] = {}
 
     def ver(self, zona: str | None) -> str:
         if zona is None:
@@ -36,8 +40,40 @@ class _Texto:
         else:
             visibles = (CODIGO,) if zona == "codigo" else (CODIGO, CADENA)
         if visibles not in self._vistas:
-            self._vistas[visibles] = vista(self.fuente.texto, self.clases, visibles)
+            texto = vista(self.fuente.texto, self.clases, visibles)
+            if self.grupo in ("sql", "app") and CADENA in visibles:
+                texto = _ESCAPE.sub(lambda m: "  " if self.clases[m.start()] == CADENA else m.group(), texto)
+            self._vistas[visibles] = texto
         return self._vistas[visibles]
+
+    def unido(self, zona: str | None) -> tuple[str, list[int]] | None:
+        """La vista con las cadenas concatenadas en una sola, y la posición original de cada carácter."""
+        if zona == "codigo" or self.grupo not in ("sql", "app"):
+            return None
+        if zona not in self._unidas:
+            texto, clases, trozos, posiciones, i = self.ver(zona), self.clases, [], [], 0
+            for m in _UNION.finditer(self.fuente.texto):
+                extremos = clases[m.start()], clases[m.end() - 1]
+                une = (m[1] == "||") == (self.grupo == "sql") and clases[m.start(1)] == CODIGO
+                if une and extremos == (CADENA, CADENA):
+                    trozos.append(texto[i : m.start()])
+                    posiciones += range(i, m.start())
+                    i = m.end()
+            unido = "".join([*trozos, texto[i:]]), [*posiciones, *range(i, len(texto))]
+            self._unidas[zona] = unido if trozos else None
+        return self._unidas[zona]
+
+    def contiene(self, regex: re.Pattern) -> bool:
+        unido = self.unido("todo")
+        return bool(regex.search(self.ver("todo")) or unido and regex.search(unido[0]))
+
+    def _posiciones(self, p: Patron) -> Iterable[int]:
+        for m in p.regex.finditer(self.ver(p.zona)):
+            yield m.start() + len(m.group()) - len(m.group().lstrip())
+        if unido := self.unido(p.zona):
+            for m in p.regex.finditer(unido[0]):
+                pos = m.start() + len(m.group()) - len(m.group().lstrip())
+                yield unido[1][min(pos, len(unido[1]) - 1)]
 
     def linea(self, pos: int) -> int:
         return bisect.bisect_right(self.inicios, pos)
@@ -52,12 +88,10 @@ class _Texto:
     def buscar(self, p: Patron) -> Iterable[tuple[int, str, bool]]:
         if self.grupo not in p.en:
             return
-        texto = self.ver(p.zona)
-        if p.requiere and not p.requiere.search(self.ver("todo")):
+        if p.requiere and not self.contiene(p.requiere):
             return
         vistas = set()
-        for m in p.regex.finditer(texto):
-            pos = m.start() + len(m.group()) - len(m.group().lstrip())
+        for pos in self._posiciones(p):
             linea = self.linea(pos)
             if linea in vistas:
                 continue
@@ -104,7 +138,16 @@ def analizar(
             except psycopg.Error as e:
                 res.no_comprobadas.append((regla, _error_bd(e)))
 
+        fuera = set()
+        if bd and regla.excluir and bd.version >= regla.excluir.desde:
+            try:
+                fuera = {lugar for (lugar,) in bd.consultar(regla.excluir)}
+            except psycopg.Error as e:
+                res.no_comprobadas.append((regla, _error_bd(e)))
+
         for t in textos:
+            if t.fuente.origen == "bd" and t.fuente.lugar in fuera:
+                continue
             lineas = {}
             for p in regla.patrones:
                 for linea, fragmento, en_cadena in t.buscar(p):
@@ -131,6 +174,13 @@ def analizar(
                     res.hallazgos.append(Hallazgo(regla, "bd", lugar, None, detalle or "", regla.confianza))
             except psycopg.Error as e:
                 res.no_comprobadas.append((regla, _error_bd(e)))
+
+    if bd:
+        # Si una vista no se puede crear en la versión nueva, las que la usan tampoco.
+        rotas = {h.lugar: h.regla for h in reversed(res.hallazgos) if h.origen == "bd" and h.regla.gravedad == "alta"}
+        for lugar, base in bd.vistas_dependientes():
+            if base in rotas and lugar not in rotas:
+                res.hallazgos.append(Hallazgo(rotas[base], "bd", lugar, None, f"depende de {base}", "probable"))
 
     res.hallazgos.sort(key=lambda h: (GRAVEDADES.index(h.regla.gravedad), h.regla.id, h.lugar, h.linea or 0))
     poner_huellas(res.hallazgos)

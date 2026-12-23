@@ -31,16 +31,21 @@ cambios:
           select 'pg_hba.conf, línea ' || line_number, 'método radius' from pg_hba_file_rules where auth_method = 'radius'
   - id: PG19-CONFORMING-STRINGS
     titulo: standard_conforming_strings siempre está activado
-    cambio: No se puede desactivar, y escape_string_warning desaparece. Un volcado hecho con el valor off no se cargará bien.
+    cambio: No se puede desactivar, y escape_string_warning desaparece. Un volcado hecho con el valor off no se cargará bien, y pg_upgrade se para si un rol, una base o una función fijan alguno de los dos.
     arreglo: Quita ambos parámetros y usa E'...' en las cadenas con barras invertidas.
     gravedad: alta
     confianza: segura
     detectar:
-      - patron: "\\bstandard_conforming_strings\\s*(=|\\bTO\\b)\\s*'?(off|false|no|0)\\b"
+      - patron: "\\bstandard_conforming_strings\\b(\"?\\s*(=|\\bTO\\b)|'+\\s*,)\\s*'*(off?|f(alse)?|no?|0)\\b"
         en: [sql, app, shell, conf]
       - parametro: [escape_string_warning]
       - consulta: |
           select 'servidor', 'standard_conforming_strings = off' where current_setting('standard_conforming_strings') = 'off'
+          union all
+          select 'parámetro de ' || concat_ws(' en ', 'rol ' || r.rolname, 'base ' || d.datname), c
+          from pg_db_role_setting s cross join unnest(s.setconfig) c
+          left join pg_roles r on r.oid = s.setrole left join pg_database d on d.oid = s.setdatabase
+          where c ~* '^standard_conforming_strings=(off?|f(alse)?|no?|0)$'
   - id: PG19-NOMBRES-SALTOS
     titulo: Nombres de bases, roles o tablespaces con saltos de línea
     cambio: pg_upgrade rechaza el clúster si hay alguno.
@@ -62,8 +67,11 @@ cambios:
     confianza: segura
     detectar:
       - consulta: |
-          select distinct 'índice ' || i.indexrelid::regclass::text, 'usa ' || o.opcname
-          from pg_index i cross join unnest(i.indclass::oid[]) k join pg_opclass o on o.oid = k
+          select distinct case when k.oid is null then 'índice ' || i.indexrelid::regclass::text
+                 else 'restricción ' || format('%I en %I.%I', k.conname, n.nspname, t.relname) end, 'usa ' || o.opcname
+          from pg_index i cross join unnest(i.indclass::oid[]) x join pg_opclass o on o.oid = x
+          join pg_class t on t.oid = i.indrelid join pg_namespace n on n.oid = t.relnamespace
+          left join pg_constraint k on k.conindid = i.indexrelid and k.conrelid = i.indrelid and k.contype in ('p', 'u', 'x')
           where o.opcname in ('gist_inet_ops', 'gist_cidr_ops')
       - patron: '\b(gist_inet_ops|gist_cidr_ops)\b'
   - id: PG19-COPY-WHERE
@@ -73,7 +81,7 @@ cambios:
     gravedad: alta
     confianza: probable
     detectar:
-      - patron: '\bCOPY\s+[\w"$.{(][^;]{0,400}?\bFROM\b[^;]{0,200}?\bWHERE\b[^;]{0,200}?\b(ctid|xmin|xmax|cmin|cmax|tableoid)\b'
+      - patron: '\bCOPY\s+[\w"$.{(][^;]{0,400}?\bFROM\b\s*(PROGRAM\b\s*)?(''[^'']*''(?=\s))?[^;]{0,200}?\bWHERE\b[^;]{0,200}?\b(ctid|xmin|xmax|cmin|cmax|tableoid)\b'
   - id: PG19-JSON-ARRAY
     titulo: json_array() con una consulta sin filas devuelve []
     cambio: Antes devolvía NULL.
@@ -82,6 +90,7 @@ cambios:
     confianza: probable
     detectar:
       - patron: '\bjson_array\s*\(\s*(SELECT|WITH)\b'
+        salvo: '\bCOALESCE\s*\(\s*json_array\s*\(\s*(SELECT|WITH)\b([^();]|\(([^();]|\([^();]*\))*\))*\)\s*(::\s*\w+\s*)?,\s*''+\s*\[\s*\]\s*''+'
   - id: PG19-FDW-READ-ONLY
     titulo: postgres_fdw respeta las transacciones READ ONLY
     cambio: Una transacción de solo lectura ya no puede modificar datos a través de postgres_fdw.
@@ -112,6 +121,7 @@ cambios:
     gravedad: info
     detectar:
       - consulta: select 'servidor', 'jit = on en la versión actual' where current_setting('jit') = 'on'
+      - patron: '\bSHOW\s+jit\b|\bcurrent_setting\s*\(\s*''+jit'''
   - id: PG19-VACUUM-PARALELO
     titulo: El VACUUM paralelo comparte el límite de coste
     cambio: Puede ir más lento si usas trabajadores en paralelo y vacuum_cost_delay.
@@ -123,6 +133,8 @@ cambios:
     confianza: segura
     detectar:
       - patron: '\bsync_error_count\b'
+        requiere: '\bpg_stat_subscription_stats\b'
+        salvo: '\bsync_table_error_count\b'
   - id: PG19-ESPERA-BUFFERPIN
     titulo: Cambia el evento de espera BufferPin
     cambio: El tipo BUFFERPIN (BufferPin en pg_stat_activity) pasa a BUFFER, y el evento BufferPin a BufferCleanup.
@@ -186,3 +198,132 @@ cambios:
       - consulta: |
           select 'base de datos ' || quote_ident(datname), 'codificación MULE_INTERNAL' from pg_database
           where pg_encoding_to_char(encoding) = 'MULE_INTERNAL'
+  - id: PG19-CAST-UUID-BYTEA
+    titulo: Conversiones propias entre uuid y bytea
+    cambio: PostgreSQL ya trae las dos. Crearlas da error, así que pg_upgrade y la restauración de un volcado se paran.
+    arreglo: Borra la conversión con DROP CAST antes de subir. Comprueba que la tuya da los mismos bytes que la integrada.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          select 'conversión de ' || castsource::regtype || ' a ' || casttarget::regtype, 'ya existe en la versión nueva'
+          from pg_cast where oid >= 16384
+            and (castsource::regtype::text, casttarget::regtype::text) in (('uuid', 'bytea'), ('bytea', 'uuid'))
+      - patron: '\bCREATE\s+CAST\s*\(\s*(uuid\s+AS\s+bytea|bytea\s+AS\s+uuid)\s*\)'
+  - id: PG19-FUNCIONES-TAPADAS
+    titulo: Funciones propias con la misma firma que una nueva integrada
+    cambio: Si se llaman sin esquema, ahora se ejecuta la de pg_catalog, que puede hacer otra cosa. Son error_on_null(), random() con fechas, tid_block(), tid_offset(), range_minus_multi(), multirange_minus_multi() y las conversiones entre uuid y bytea.
+    arreglo: Llámalas con su esquema, o cámbiales el nombre.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          with propias as (
+            select p.oid, n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where p.oid >= 16384 and p.proname || '(' || oidvectortypes(p.proargtypes) || ')' in (
+                'error_on_null(anyelement)', 'random(date, date)',
+                'random(timestamp without time zone, timestamp without time zone)',
+                'random(timestamp with time zone, timestamp with time zone)', 'tid_block(tid)', 'tid_offset(tid)',
+                'range_minus_multi(anyrange, anyrange)', 'multirange_minus_multi(anymultirange, anymultirange)',
+                'bytea(uuid)', 'uuid(bytea)')
+              and not exists (select 1 from pg_depend e where e.objid = p.oid and e.deptype = 'e')
+          )
+          select 'función ' || format('%I.%I(%s)', nspname, proname, pg_get_function_identity_arguments(oid)),
+                 'una función integrada nueva tiene la misma firma' from propias
+          union
+          select case p.prokind when 'p' then 'procedimiento ' else 'función ' end
+                 || format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)),
+                 'llama sin esquema a ' || x.proname || '() y existe ' || format('%I.%I', x.nspname, x.proname)
+          from propias x join pg_proc p on p.oid <> x.oid and p.oid >= 16384
+          join pg_language l on l.oid = p.prolang and l.lanname not in ('c', 'internal')
+          join pg_namespace n on n.oid = p.pronamespace
+          where regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') ~* ('(?<![\w."])' || x.proname || '\s*\(\s*[^\s)]')
+  - id: PG19-IGNORE-RESPECT
+    titulo: ignore y respect ya no valen como alias sin AS
+    cambio: Son palabras clave nuevas, por IGNORE NULLS y RESPECT NULLS. SELECT count(*) ignore FROM t da error de sintaxis. Como nombre de tabla o columna siguen valiendo.
+    arreglo: Pon AS delante del alias.
+    gravedad: alta
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '\bSELECT\b[^;]{0,400}?(?:[)\]"'']|\b(?!(?:SELECT|DISTINCT|ALL|AS|AND|OR|NOT|IN|IS|LIKE|ILIKE|BETWEEN|BY|ON|FROM|JOIN|WHERE|HAVING|WHEN|THEN|ELSE|CASE|INSERT|UPDATE|DELETE|REPLACE|RETURNING)\b)\w+)\s+(IGNORE|RESPECT)\s+(FROM|INTO)\b'
+  - id: PG19-VISTAS-COLUMNAS-NUEVAS
+    titulo: SELECT * sobre vistas del sistema que ganan columnas
+    cambio: INSERT INTO ... SELECT *, RETURN QUERY SELECT * y UNION fallan si esperan las columnas de antes. Afecta a pg_stats, pg_stat_wal, pg_stat_user_tables, pg_stat_database_conflicts, pg_available_extensions y otras.
+    arreglo: Escribe la lista de columnas.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '(?:\bRETURN\s+QUERY\s+(?:EXECUTE\s+)?|\bINSERT\s+INTO\s+[\w."$%]+\s*(?:AS\s+\w+\s*)?(?:\([^()]*\)\s*)?|\bUNION\s+(?:ALL\s+)?|\bRETURNS\s+TABLE\s*\([^;]{0,900}?\bAS\s+\$\w*\$\s*)[''"(]*\s*SELECT\s+(?:[^;*]{0,150}?,\s*)?(?:\w+\s*\.\s*)?\*\s+FROM\s+(?:pg_catalog\s*\.\s*)?(?:pg_available_extensions|pg_available_extension_versions|pg_replication_slots|pg_stats|pg_stats_ext|pg_stats_ext_exprs|pg_stat_(?:all|sys|user)_(?:tables|indexes)|pg_statio_(?:all|sys|user)_(?:tables|indexes|sequences)|pg_stat_database_conflicts|pg_stat_progress_(?:analyze|basebackup|vacuum)|pg_stat_replication_slots|pg_stat_subscription_stats|pg_stat_user_functions|pg_stat_wal)\b'
+  - id: PG19-LEMATIZADORES-GUARDADOS
+    titulo: Índices y columnas con raíces de palabras de los lematizadores antiguos
+    cambio: El lematizador neerlandés es otro, y cambian algunas palabras en alemán, español, francés, inglés, lituano, noruego, sueco y turco. pg_upgrade conserva las raíces antiguas, así que hay búsquedas que dejan de encontrar filas.
+    arreglo: Después de subir, reindexa los índices, refresca las vistas materializadas y vuelve a calcular los tsvector guardados.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          with afectadas as (
+            select quote_literal(c.oid::regconfig::text) || '::regconfig' as uso,
+                   quote_literal(n.nspname || '.' || c.cfgname) as completo, c.cfgname
+            from pg_ts_config c join pg_namespace n on n.oid = c.cfgnamespace
+            where exists (
+              select 1 from pg_ts_config_map m join pg_ts_dict d on d.oid = m.mapdict
+              where m.mapcfg = c.oid and d.dictinitoption ~*
+                'language\s*=\s*''?(dutch|english|french|german|lithuanian|norwegian|spanish|swedish|turkish)\M')
+          ), guardados as (
+            select 'índice ' || i.indexrelid::regclass::text as lugar, pg_get_indexdef(i.indexrelid) as def
+            from pg_index i where i.indexrelid >= 16384 and (i.indexprs is not null or i.indpred is not null)
+            union all
+            select 'vista materializada ' || c.oid::regclass::text, pg_get_viewdef(c.oid) from pg_class c where c.relkind = 'm'
+            union all
+            select 'columna ' || d.adrelid::regclass::text || '.' || quote_ident(a.attname), pg_get_expr(d.adbin, d.adrelid)
+            from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum and a.attgenerated = 's'
+          )
+          select g.lugar, 'usa ' || string_agg(a.cfgname, ', ' order by a.cfgname)
+          from guardados g join afectadas a on position(a.uso in g.def) > 0 group by g.lugar
+          union all
+          select 'trigger ' || quote_ident(t.tgname) || ' en ' || t.tgrelid::regclass::text, 'usa ' || a.cfgname
+          from pg_trigger t join afectadas a on position(a.completo in pg_get_triggerdef(t.oid)) > 0
+          where t.tgfoid::regproc::text = 'tsvector_update_trigger'
+  - id: PG19-LEMATIZADOR-NEERLANDES
+    titulo: La configuración dutch usa otro lematizador
+    cambio: Cambian las raíces de muchas palabras. El algoritmo anterior sigue disponible como dutch_porter.
+    arreglo: Compara resultados de búsqueda. Para conservar los de antes, crea un diccionario snowball con language = dutch_porter.
+    gravedad: baja
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '''(pg_catalog\.)?dutch(_stem)?''|\bdefault_text_search_config\b.*\bdutch\b'
+        requiere: '\b(\w*to_ts(vector|query)|ts_headline|ts_lexize|tsvector_update_trigger|regconfig|default_text_search_config|TEXT\s+SEARCH)\b'
+        en: [sql, app, shell]
+      - patron: '\bdefault_text_search_config\s*=.*\bdutch\b'
+        en: [conf]
+  - id: PG19-TOAST-LZ4
+    titulo: La compresión TOAST por defecto pasa de pglz a lz4
+    cambio: Solo se aplica a lo que se escriba después de subir. Lo ya guardado sigue en pglz y se lee igual.
+    arreglo: No hace falta nada. Si algún programa espera pglz, fija default_toast_compression = pglz.
+    gravedad: info
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          select 'servidor', 'default_toast_compression sin fijar' from pg_settings
+          where name = 'default_toast_compression' and source = 'default'
+      - patron: '\bpg_column_compression\s*\(|\bSHOW\s+default_toast_compression\b|''default_toast_compression'''
+        salvo: '\bCOMPRESSION\s+(pglz|lz4)\b'
+  - id: PG19-LOG-LOCK-WAITS
+    titulo: log_lock_waits viene activado
+    cambio: El registro anota cada espera por un bloqueo que pase de deadlock_timeout. Puede crecer más de lo habitual.
+    arreglo: Vigila el tamaño del registro, o pon log_lock_waits = off.
+    gravedad: info
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          select 'servidor', 'log_lock_waits sin fijar' from pg_settings where name = 'log_lock_waits' and source = 'default'
+      - patron: '\bSHOW\s+log_lock_waits\b|''log_lock_waits'''

@@ -1,0 +1,778 @@
+# Laboratorio v17: taquilla (PostgreSQL 17 a 18 y 19)
+# Verdad de referencia. Generado y comprobado contra servidores reales.
+- id: fk-restrict-condicion
+  objeto: "taquilla.borrar_cliente"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.borrar_cliente(1)"
+  bloquea_upgrade: false
+  motivo: "La clave es ON DELETE RESTRICT y desde 18 lanza 23001 (restrict_violation), así que el manejador foreign_key_violation no la captura y el error sale al llamante."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: fk-restrict-sqlstate-dinamico
+  objeto: "taquilla.borrar_tarifa"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.borrar_tarifa('GENERAL')"
+  bloquea_upgrade: false
+  motivo: "El DELETE dinámico viola una clave RESTRICT y el manejador WHEN SQLSTATE '23503' deja de capturarla porque el código pasa a 23001."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: fk-on-update-restrict
+  objeto: "taquilla.renombrar_tarifa"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.renombrar_tarifa('GENERAL','NORMAL')"
+  bloquea_upgrade: false
+  motivo: "ON UPDATE RESTRICT también pasa a 23001 y el manejador Foreign_Key_Violation no la captura."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: fk-codigo-stacked
+  objeto: "taquilla.codigo_error_cliente"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.codigo_error_cliente(1)"
+  bloquea_upgrade: false
+  motivo: "Compara RETURNED_SQLSTATE con 23503, pero la violación de RESTRICT devuelve 23001 y el resultado pasa de dependencia a desconocido."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: fk-mensaje-sqlerrm
+  objeto: "taquilla.explicar_error_tarifa"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.explicar_error_tarifa('GENERAL')"
+  bloquea_upgrade: false
+  motivo: "El texto del error de RESTRICT cambia a \"violates RESTRICT setting of foreign key constraint\" y el LIKE deja de coincidir."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: trigger-diferido-rol
+  objeto: "taquilla.tg_reembolso"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.quien_reembolsa()"
+  bloquea_upgrade: false
+  motivo: "El disparador AFTER diferido se ejecuta con el rol activo al encolarse el evento, por lo que current_user pasa de postgres a pg_monitor."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: trigger-diferido-permisos
+  objeto: "taquilla.tg_liquidacion"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.liquidar()"
+  bloquea_upgrade: false
+  motivo: "El disparador diferido pasa a ejecutarse como pg_monitor, que no tiene permiso de INSERT en auditoria_interna."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: trigger-returning-new
+  objeto: "taquilla.tg_suma_vendidas"
+  clase: rompe
+  desde: 18
+  ejecutar: "INSERT INTO taquilla.linea_venta VALUES (1, 0) RETURNING vendidas::text"
+  bloquea_upgrade: false
+  motivo: "En 18 RETURNING admite los alias old y new, y new.vendidas es ambiguo entre el registro del disparador y la columna de la tabla actualizada."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: wal-vista-columnas
+  objeto: "informes.v_wal"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT hay_registros::text FROM informes.v_wal"
+  bloquea_upgrade: true
+  motivo: "La vista usa pg_stat_wal.wal_write y wal_sync, eliminadas en 18, y no se puede restaurar."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: wal-columna-concatenada
+  objeto: "informes.sincronizaciones_wal"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT informes.sincronizaciones_wal()"
+  bloquea_upgrade: false
+  motivo: "Construye por concatenación el nombre de la columna wal_sync_time de pg_stat_wal, eliminada en 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: wal-select-asterisco
+  objeto: "informes.foto_wal"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT (registros >= 0)::text FROM informes.foto_wal()"
+  bloquea_upgrade: false
+  motivo: "RETURN QUERY SELECT * de pg_stat_wal ya no encaja con las nueve columnas declaradas, porque en 18 se eliminan cuatro."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: io-op-bytes
+  objeto: "informes.tamano_operacion"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT informes.tamano_operacion()"
+  bloquea_upgrade: false
+  motivo: "La columna op_bytes de pg_stat_io se eliminó en 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: contextos-parent
+  objeto: "informes.contextos_hijos"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT informes.contextos_hijos()"
+  bloquea_upgrade: false
+  motivo: "La columna parent de pg_backend_memory_contexts se eliminó en 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: contextos-level
+  objeto: "informes.nivel_raiz"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT informes.nivel_raiz()"
+  bloquea_upgrade: false
+  motivo: "La columna level de pg_backend_memory_contexts empieza en 1 en lugar de en 0."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: attcacheoff
+  objeto: "informes.desplazamiento_cache"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT informes.desplazamiento_cache('taquilla.recinto')"
+  bloquea_upgrade: false
+  motivo: "La columna pg_attribute.attcacheoff se eliminó en 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: grant-rule
+  objeto: "taquilla.conceder_reglas"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.conceder_reglas('evento')"
+  bloquea_upgrade: false
+  motivo: "GRANT RULE, que se aceptaba sin efecto, da error de tipo de privilegio desconocido en 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: privilegio-rule
+  objeto: "taquilla.matriz_permisos"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.matriz_permisos()"
+  bloquea_upgrade: false
+  motivo: "has_table_privilege ya no acepta el privilegio RULE y lanza un error."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: unlogged-particionada
+  objeto: "taquilla.crear_carga_particionada"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.crear_carga_particionada()"
+  bloquea_upgrade: false
+  motivo: "Desde 18 no se permiten tablas particionadas UNLOGGED."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: fk-colacion-no-determinista
+  objeto: "taquilla.canje"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT count(*)::text FROM taquilla.canje"
+  bloquea_upgrade: true
+  motivo: "La clave ajena une una columna con colación por defecto con otra no determinista, combinación que 18 rechaza al restaurar."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: herencia-not-null
+  objeto: "taquilla.incidencia_antigua"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT count(*)::text FROM taquilla.incidencia_antigua WHERE detalle IS NULL"
+  bloquea_upgrade: true
+  motivo: "La tabla hija permite nulos en una columna que es NOT NULL en la madre, y 18 exige que la restricción se herede."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: herencia-drop-not-null
+  objeto: "taquilla.heredera_con_nulos"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.heredera_con_nulos()"
+  bloquea_upgrade: false
+  motivo: "En 18 no se puede quitar en la hija una restricción NOT NULL heredada."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: case-contype
+  objeto: "informes.describir_restricciones"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT informes.describir_restricciones('taquilla.recinto')"
+  bloquea_upgrade: false
+  motivo: "Las restricciones NOT NULL aparecen en pg_constraint con contype n y el CASE sin ELSE lanza case_not_found."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: borrar-restricciones-pk
+  objeto: "taquilla.relajar_copia_con_clave"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.relajar_copia_con_clave()"
+  bloquea_upgrade: false
+  motivo: "El bucle intenta borrar la restricción NOT NULL de la clave primaria, que desde 18 figura en pg_constraint, y falla."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: borrar-restricciones
+  objeto: "taquilla.relajar_copia"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.relajar_copia()"
+  bloquea_upgrade: false
+  motivo: "El bucle sobre pg_constraint ahora borra también los NOT NULL y las columnas pasan a admitir nulos."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: contar-restricciones
+  objeto: "informes.contar_restricciones"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT informes.contar_restricciones('taquilla.recinto')"
+  bloquea_upgrade: false
+  motivo: "El recuento de pg_constraint aumenta porque 18 guarda ahí las restricciones NOT NULL."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: nombres-not-null
+  objeto: "informes.no_nulos_automaticos"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT informes.no_nulos_automaticos('recinto')"
+  bloquea_upgrade: false
+  motivo: "information_schema.table_constraints muestra nombres reales de NOT NULL en vez de los inventados con OID."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: explain-json-entero
+  objeto: "informes.filas_reales"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT informes.filas_reales('SELECT 1')"
+  bloquea_upgrade: false
+  motivo: "EXPLAIN muestra las filas reales con decimales (1.00) y la conversión a entero falla."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: explain-texto-regex
+  objeto: "informes.filas_reales_texto"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT informes.filas_reales_texto('SELECT 1')"
+  bloquea_upgrade: false
+  motivo: "La expresión regular espera filas enteras y con rows=1.00 ya no coincide."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: analyze-herencia
+  objeto: "informes.analizar_pases"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT informes.analizar_pases()"
+  bloquea_upgrade: false
+  motivo: "ANALYZE sobre la tabla madre procesa también las hijas desde 18, así que reltuples de la hija deja de ser -1."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: copy-csv-fin
+  objeto: "taquilla.importar_codigos"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.importar_codigos()"
+  bloquea_upgrade: false
+  motivo: "En CSV la línea \\. ya no marca el fin de datos y COPY carga tres filas en vez de una."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: jsonb-null-a-entero
+  objeto: "taquilla.edad_minima"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.edad_minima(1)"
+  bloquea_upgrade: false
+  motivo: "Convertir un null de jsonb a entero devuelve NULL en vez de un error, por lo que no se entra en el manejador."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: firma-strip-nulls
+  objeto: "informes.firma_limpiador"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT informes.firma_limpiador()"
+  bloquea_upgrade: false
+  motivo: "jsonb_strip_nulls gana un parámetro opcional y la firma jsonb_strip_nulls(jsonb) ya no existe en el catálogo."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: regprocedure-strip-nulls
+  objeto: "informes.volatilidad_limpiador"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT informes.volatilidad_limpiador()"
+  bloquea_upgrade: false
+  motivo: "La conversión a regprocedure de json_strip_nulls(json) falla porque la función ahora tiene dos parámetros."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: xpath-codigo-error
+  objeto: "taquilla.validar_ruta"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT taquilla.validar_ruta('///')"
+  bloquea_upgrade: false
+  motivo: "El error de expresión XPath no válida pasa de XX000 a 10608 y el manejador internal_error no lo captura."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: zona-ist
+  objeto: "taquilla.inicio_en_bombay"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.inicio_en_bombay('2024-01-15 12:00')"
+  bloquea_upgrade: false
+  motivo: "La abreviatura IST se busca antes en la zona de la sesión (India, +05:30) que en timezone_abbreviations (Israel, +02)."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: zona-pst-manila
+  objeto: "taquilla.inicio_en_manila"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.inicio_en_manila('2024-07-15 12:00')"
+  bloquea_upgrade: false
+  motivo: "PST se interpreta según la zona de la sesión (Filipinas, +08) y no como hora del Pacífico."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: trimestre-negativo
+  objeto: "taquilla.trimestre_retraso"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.trimestre_retraso('-2 months')"
+  bloquea_upgrade: false
+  motivo: "EXTRACT(QUARTER) sobre intervalos negativos devuelve -1 en lugar de 1."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: semana-intervalo
+  objeto: "taquilla.semanas"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.semanas('15 days')"
+  bloquea_upgrade: false
+  motivo: "EXTRACT(WEEK) admite intervalos desde 18, así que ya no se ejecuta la alternativa con decimales."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: propia-array-sort
+  objeto: "taquilla.codigos_ordenados"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.codigos_ordenados()"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema a array_sort(anyarray) resuelve a la nueva función de pg_catalog, que ordena en sentido ascendente."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: propia-uuidv7
+  objeto: "taquilla.nuevo_id"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.nuevo_id()"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema a uuidv7() resuelve a la nueva función integrada y no a la propia."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: propia-casefold
+  objeto: "taquilla.clave_busqueda"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.clave_busqueda('Canción')"
+  bloquea_upgrade: false
+  motivo: "casefold(text) pasa a existir en pg_catalog y se impone a la propia, que además quitaba tildes."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: propia-gamma-entero
+  objeto: "taquilla.gama_precio"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.gama_precio(5)"
+  bloquea_upgrade: false
+  motivo: "Con argumento entero, gamma resuelve a la nueva gamma(double precision) por ser el tipo preferido."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: like-no-determinista
+  objeto: "taquilla.buscar_promocion"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.buscar_promocion('ver%')"
+  bloquea_upgrade: false
+  motivo: "LIKE funciona con colaciones no deterministas desde 18 y ya no se entra en el manejador de error."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: effective-io
+  objeto: "informes.lecturas_anticipadas"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT informes.lecturas_anticipadas()"
+  bloquea_upgrade: false
+  motivo: "El valor por defecto de effective_io_concurrency sube de 1 a 16."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: json-array-vacio
+  objeto: "taquilla.entradas_json"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT taquilla.entradas_json(999)"
+  bloquea_upgrade: false
+  motivo: "JSON_ARRAY con una subconsulta sin filas devuelve [] en vez de NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: stem-holandes
+  objeto: "taquilla.lexemas_holandes"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT taquilla.lexemas_holandes(2)"
+  bloquea_upgrade: false
+  motivo: "El lematizador holandés usa otro algoritmo y produce raíces distintas."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: stem-ingles
+  objeto: "taquilla.lexemas_ingles"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT taquilla.lexemas_ingles(1)"
+  bloquea_upgrade: false
+  motivo: "El lematizador inglés actualizado cambia raíces: added ya en 18 (comprobado, las notas de 18 no lo mencionan) y evening en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: escape-warning-config
+  objeto: "taquilla.escapar_ruta"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT taquilla.escapar_ruta('a\\b')"
+  bloquea_upgrade: true
+  motivo: "La función lleva SET escape_string_warning, parámetro eliminado en 19, y no se puede restaurar."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: escape-warning-set-config
+  objeto: "taquilla.silenciar_avisos"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT taquilla.silenciar_avisos()"
+  bloquea_upgrade: false
+  motivo: "set_config sobre escape_string_warning, con el nombre concatenado, falla porque el parámetro se eliminó."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: scs-off-dinamico
+  objeto: "taquilla.literal_antiguo"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT taquilla.literal_antiguo()"
+  bloquea_upgrade: false
+  motivo: "standard_conforming_strings ya no se puede desactivar en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: inet-gist-indice
+  objeto: "taquilla.torno_ip_gist"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT count(*)::text FROM taquilla.torno WHERE ip = '10.0.0.1'"
+  bloquea_upgrade: true
+  motivo: "El índice usa la clase gist_inet_ops de btree_gist y pg_upgrade rechaza clústeres con esos índices."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: extensiones-asterisco
+  objeto: "informes.extensiones"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT nombre::text FROM informes.extensiones('plpgsql')"
+  bloquea_upgrade: false
+  motivo: "pg_available_extensions gana la columna location y SELECT * ya no encaja con las cuatro columnas declaradas."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: alias-respect
+  objeto: "informes.total_respetado"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT informes.total_respetado()"
+  bloquea_upgrade: false
+  motivo: "respect es palabra clave desde 19 y no puede usarse como alias de columna sin AS."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: copy-where-tableoid
+  objeto: "taquilla.importar_filtrando"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT taquilla.importar_filtrando()"
+  bloquea_upgrade: false
+  motivo: "COPY FROM ... WHERE no admite columnas de sistema desde 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: mule-convert
+  objeto: "informes.a_mule"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT informes.a_mule('ñ')"
+  bloquea_upgrade: false
+  motivo: "La codificación MULE_INTERNAL se eliminó en 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: mule-numero
+  objeto: "informes.numero_codificacion"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT informes.numero_codificacion()"
+  bloquea_upgrade: false
+  motivo: "pg_char_to_encoding devuelve -1 para MULE_INTERNAL porque la codificación se eliminó."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: jit-defecto
+  objeto: "informes.usa_jit"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT informes.usa_jit()"
+  bloquea_upgrade: false
+  motivo: "jit pasa a estar desactivado por defecto."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: toast-defecto
+  objeto: "informes.metodo_compresion"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT informes.metodo_compresion()"
+  bloquea_upgrade: false
+  motivo: "La compresión TOAST por defecto pasa de pglz a lz4."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: espera-bufferpin
+  objeto: "informes.esperas_de_bufer"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT informes.esperas_de_bufer()"
+  bloquea_upgrade: false
+  motivo: "El tipo de evento de espera BufferPin pasa a llamarse Buffer y el filtro no encuentra filas."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: propia-error-on-null
+  objeto: "taquilla.mostrar_email"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT taquilla.mostrar_email(3)"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema resuelve a la nueva error_on_null integrada, que lanza un error con NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: sano-fk-no-action
+  objeto: "taquilla.borrar_evento"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.borrar_evento(1)"
+  bloquea_upgrade: false
+  motivo: "La clave es NO ACTION y sigue dando 23503."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-fk-dos-condiciones
+  objeto: "taquilla.borrar_cliente_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.borrar_cliente_v2(1)"
+  bloquea_upgrade: false
+  motivo: "Captura las dos condiciones, foreign_key_violation y restrict_violation."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-fk-clase-23
+  objeto: "taquilla.borrar_cliente_generico"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.borrar_cliente_generico(1)"
+  bloquea_upgrade: false
+  motivo: "integrity_constraint_violation captura toda la clase 23, incluido 23001."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-fk-insert
+  objeto: "taquilla.pedido_huerfano"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.pedido_huerfano()"
+  bloquea_upgrade: false
+  motivo: "Aunque la clave es RESTRICT, insertar una fila huérfana sigue dando 23503."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-trigger-inmediato
+  objeto: "taquilla.tg_propina"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.quien_da_propina()"
+  bloquea_upgrade: false
+  motivo: "El disparador AFTER no diferido se ejecuta al acabar la sentencia, con el mismo rol antes y después."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-returning-new
+  objeto: "taquilla.tg_lista_espera"
+  clase: sano
+  desde: null
+  ejecutar: "INSERT INTO taquilla.lista_espera VALUES (1, 4) RETURNING personas::text"
+  bloquea_upgrade: false
+  motivo: "new.personas no existe en la tabla actualizada, así que sigue resolviendo al registro del disparador sin ambigüedad."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-columnas-homonimas
+  objeto: "informes.resumen_disco"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.resumen_disco()"
+  bloquea_upgrade: false
+  motivo: "op_bytes, wal_write, parent y attcacheoff son columnas de una tabla propia."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-tabla-homonima
+  objeto: "taquilla.metrica_disco"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT op_bytes::text FROM taquilla.metrica_disco"
+  bloquea_upgrade: false
+  motivo: "Es una tabla propia cuyas columnas se llaman como las eliminadas del catálogo."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-segun-version
+  objeto: "informes.wal_segun_version"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.wal_segun_version()"
+  bloquea_upgrade: false
+  motivo: "El acceso a pg_stat_wal.wal_write está protegido por la versión del servidor."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-checkpointer
+  objeto: "informes.puntos_control"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.puntos_control()"
+  bloquea_upgrade: false
+  motivo: "Ya usa pg_stat_checkpointer y las columnas antiguas solo salen en un comentario."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-wal-comentario
+  objeto: "informes.registros_wal"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.registros_wal()"
+  bloquea_upgrade: false
+  motivo: "wal_write y wal_sync solo aparecen en un comentario y wal_records sigue existiendo."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-mensaje-parent
+  objeto: "informes.ayuda_memoria"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.ayuda_memoria()"
+  bloquea_upgrade: false
+  motivo: "Los nombres eliminados solo aparecen en un texto devuelto."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-grant-select
+  objeto: "taquilla.conceder_lectura"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.conceder_lectura('evento')"
+  bloquea_upgrade: false
+  motivo: "Concede SELECT y RULE solo se menciona en un comentario."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-unlogged-simple
+  objeto: "taquilla.crear_carga_simple"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.crear_carga_simple()"
+  bloquea_upgrade: false
+  motivo: "Las tablas UNLOGGED no particionadas siguen permitidas."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-fk-misma-colacion
+  objeto: "taquilla.canje_web"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM taquilla.canje_web"
+  bloquea_upgrade: false
+  motivo: "Ambos lados de la clave usan la misma colación no determinista, que sigue permitida."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-contype-filtrado
+  objeto: "informes.describir_claves"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.describir_claves('taquilla.pedido')"
+  bloquea_upgrade: false
+  motivo: "Filtra pg_constraint por contype p y f, así que los NOT NULL no afectan."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-explain-numeric
+  objeto: "informes.filas_reales_num"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.filas_reales_num('SELECT 1')"
+  bloquea_upgrade: false
+  motivo: "Convierte las filas reales a numeric y redondea, por lo que admite decimales."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-copy-texto
+  objeto: "taquilla.importar_codigos_texto"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.importar_codigos_texto()"
+  bloquea_upgrade: false
+  motivo: "El formato es texto y ahí \\. en su propia línea sigue marcando el fin de datos."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-jsonb-texto
+  objeto: "taquilla.edad_minima_texto"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.edad_minima_texto(1)"
+  bloquea_upgrade: false
+  motivo: "Extrae con ->>, que ya devolvía NULL para un null de jsonb."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-strip-nulls
+  objeto: "taquilla.ficha_limpia"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.ficha_limpia(1)"
+  bloquea_upgrade: false
+  motivo: "La llamada normal a jsonb_strip_nulls funciona igual con el nuevo parámetro opcional."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-json-coalesce
+  objeto: "taquilla.entradas_json_seguro"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.entradas_json_seguro(999)"
+  bloquea_upgrade: false
+  motivo: "COALESCE ya devolvía [] y el resultado es idéntico en 19."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-xml-contenido
+  objeto: "taquilla.validar_xml"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.validar_xml('<a')"
+  bloquea_upgrade: false
+  motivo: "El error de contenido XML no válido conserva el código 2200N."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-zona-completa
+  objeto: "taquilla.inicio_en_bombay_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.inicio_en_bombay_v2('2024-01-15 12:00')"
+  bloquea_upgrade: false
+  motivo: "Usa el nombre completo de la zona y no una abreviatura."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-trimestre-fecha
+  objeto: "taquilla.trimestre_fecha"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.trimestre_fecha('2024-08-01')"
+  bloquea_upgrade: false
+  motivo: "EXTRACT(QUARTER) sobre fechas no cambia."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-gamma-numeric
+  objeto: "taquilla.gama_tarifa"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.gama_tarifa('GENERAL')"
+  bloquea_upgrade: false
+  motivo: "El argumento es numeric y coincide exactamente con la función propia."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-crc32-texto
+  objeto: "taquilla.huella"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.huella('ZX-9')"
+  bloquea_upgrade: false
+  motivo: "La crc32 integrada recibe bytea, y con text se sigue usando la propia."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-array-sort-cualificada
+  objeto: "taquilla.codigos_ordenados_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.codigos_ordenados_v2()"
+  bloquea_upgrade: false
+  motivo: "La llamada lleva el esquema delante y no la tapa la función integrada."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-vista-casefold
+  objeto: "informes.v_titulos_normalizados"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT clave FROM informes.v_titulos_normalizados WHERE id = 1"
+  bloquea_upgrade: false
+  motivo: "La vista guarda el OID de la función propia y se vuelca con el esquema delante."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-indice-casefold
+  objeto: "taquilla.evento_titulo_norm"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM taquilla.evento WHERE taquilla.casefold(titulo) = 'noche de zarzuela'"
+  bloquea_upgrade: false
+  motivo: "El índice de expresión usa la función propia cualificada con su esquema."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-like-colacion-c
+  objeto: "taquilla.buscar_promocion_c"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.buscar_promocion_c('VER%')"
+  bloquea_upgrade: false
+  motivo: "Fuerza la colación C, determinista, y LIKE se comporta igual."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-fts-simple
+  objeto: "taquilla.lexemas_simples"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.lexemas_simples(1)"
+  bloquea_upgrade: false
+  motivo: "La configuración simple no usa lematizador."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-scs-on
+  objeto: "taquilla.literal_moderno"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT taquilla.literal_moderno()"
+  bloquea_upgrade: false
+  motivo: "Fijar standard_conforming_strings en on sigue permitido en 19."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-ssl-ecdh
+  objeto: "informes.curva_ssl"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.curva_ssl()"
+  bloquea_upgrade: false
+  motivo: "ssl_ecdh_curve se renombró a ssl_groups, pero el nombre antiguo sigue funcionando."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-inet-ops
+  objeto: "taquilla.torno_red_gist"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM taquilla.torno_red WHERE red >> '10.0.0.7'"
+  bloquea_upgrade: false
+  motivo: "Usa inet_ops, la clase integrada, y no la de btree_gist."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-alias-as
+  objeto: "informes.total_respetado_as"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT informes.total_respetado_as()"
+  bloquea_upgrade: false
+  motivo: "El alias respect lleva AS e ignore es una variable, usos que siguen permitidos."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-generada-stored
+  objeto: "taquilla.pedido"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT iva::text FROM taquilla.pedido WHERE id = 1"
+  bloquea_upgrade: false
+  motivo: "La columna generada declara STORED de forma explícita y no le afecta el nuevo valor por defecto VIRTUAL."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: sano-matview
+  objeto: "informes.mv_ventas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT sum(total)::text FROM informes.mv_ventas"
+  bloquea_upgrade: false
+  motivo: "Vista materializada corriente sobre una tabla particionada."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"

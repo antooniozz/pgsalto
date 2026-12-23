@@ -1,0 +1,393 @@
+# Verdad de referencia de laboratorio/v14/bd.sql (origen: PostgreSQL 14)
+- id: indice-btree-gist-inet
+  objeto: "almacen.clientes_red_idx"
+  clase: rompe
+  desde: 19
+  ejecutar: null
+  bloquea_upgrade: true
+  motivo: "Es un índice GiST con la clase inet de btree_gist, que puede omitir filas; pg_upgrade a la 19 rechaza estos índices."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: extension-adminpack
+  objeto: "pg_catalog.adminpack"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT pg_catalog.pg_file_unlink('no_existe.txt')::text"
+  bloquea_upgrade: true
+  motivo: "La extensión adminpack se elimina en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: generada-en-hija
+  objeto: "almacen.medidas_auto"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT sum(volumen)::text FROM almacen.medidas_auto"
+  bloquea_upgrade: true
+  motivo: "La columna es generada en la hija y normal en la padre, combinación que la 16 prohíbe."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: atomic-buffers-backend
+  objeto: "control.buffers_procesos"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT control.buffers_procesos()"
+  bloquea_upgrade: true
+  motivo: "La función BEGIN ATOMIC usa pg_stat_bgwriter.buffers_backend, eliminada en la 17, y se comprueba al restaurar."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: vista-wal-write
+  objeto: "control.escritura_wal"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT (escrituras >= 0)::text FROM control.escritura_wal"
+  bloquea_upgrade: true
+  motivo: "La columna wal_write de pg_stat_wal se elimina en la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: backup-espaciado
+  objeto: "control.copia_nocturna"
+  clase: rompe
+  desde: 15
+  ejecutar: "SELECT control.copia_nocturna()"
+  bloquea_upgrade: false
+  motivo: "Llama a pg_start_backup() y pg_stop_backup(), renombradas en la 15, con espacios y mayúsculas irregulares."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: datlastsysoid-format
+  objeto: "control.ultimo_oid_sistema"
+  clase: rompe
+  desde: 15
+  ejecutar: "SELECT control.ultimo_oid_sistema()"
+  bloquea_upgrade: false
+  motivo: "La columna pg_database.datlastsysoid, inyectada con %I, se elimina en la 15."
+  fuente: "https://www.postgresql.org/docs/14/catalog-pg-database.html"
+- id: literal-pegado-format
+  objeto: "almacen.envios_filtrados"
+  clase: rompe
+  desde: 15
+  ejecutar: "SELECT almacen.envios_filtrados(1)"
+  bloquea_upgrade: false
+  motivo: "format() deja el número pegado a OR (1OR), que la 15 rechaza como basura tras el literal."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: show-lc-ctype
+  objeto: "control.idioma_caracteres"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT control.idioma_caracteres()"
+  bloquea_upgrade: false
+  motivo: "El parámetro lc_ctype se elimina en la 16; el SHOW se construye por concatenación."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: regla-return-dinamica
+  objeto: "rutas.vista_temporal"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT rutas.vista_temporal()"
+  bloquea_upgrade: false
+  motivo: "Crea una vista a mano con una regla ON SELECT \"_RETURN\", algo que la 16 prohíbe."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: json-exists-propia
+  objeto: "almacen.tiene_destino"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT almacen.tiene_destino(1)"
+  bloquea_upgrade: false
+  motivo: "JSON_EXISTS( sin esquema pasa a ser sintaxis SQL/JSON en la 17 y ya no llama a public.json_exists."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: ago-concatenado
+  objeto: "rutas.retraso"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT rutas.retraso(1)"
+  bloquea_upgrade: false
+  motivo: "El interval se monta en ejecución con AGO en medio, que la 17 rechaza."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: old-snapshot-threshold
+  objeto: "control.umbral_instantaneas"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT control.umbral_instantaneas()"
+  bloquea_upgrade: false
+  motivo: "El parámetro old_snapshot_threshold se elimina en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: refresh-search-path
+  objeto: "control.regenera_tarifario"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT control.regenera_tarifario()"
+  bloquea_upgrade: false
+  motivo: "REFRESH usa un search_path seguro desde la 17 y public.precio_zona lee la tabla tarifas sin esquema."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: grant-rule
+  objeto: "control.concede_reglas"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT control.concede_reglas()"
+  bloquea_upgrade: false
+  motivo: "La 18 deja de aceptar el privilegio RULE en GRANT y REVOKE."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: funcion-timezone-abbrevs
+  objeto: "control.zonas_utc"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT control.zonas_utc()"
+  bloquea_upgrade: false
+  motivo: "La función pg_timezone_abbrevs() desaparece en la 18 (la vista se conserva)."
+  fuente: "https://www.postgresql.org/docs/18/view-pg-timezone-abbrevs.html"
+- id: memoria-parent
+  objeto: "control.contexto_padre"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT control.contexto_padre()"
+  bloquea_upgrade: false
+  motivo: "La columna parent de pg_backend_memory_contexts se elimina en la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: copy-where-tableoid
+  objeto: "almacen.carga_ficticia"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT almacen.carga_ficticia()"
+  bloquea_upgrade: false
+  motivo: "La 19 prohíbe columnas de sistema (tableoid) en COPY FROM ... WHERE."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: literales-no-estandar
+  objeto: "control.escapa_antiguo"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT control.escapa_antiguo()"
+  bloquea_upgrade: false
+  motivo: "Pone standard_conforming_strings a off con el nombre concatenado, y la 19 ya no lo permite."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: random-con-semilla
+  objeto: "almacen.sorteo_muelle"
+  clase: cambia
+  desde: 15
+  ejecutar: "SELECT almacen.sorteo_muelle()"
+  bloquea_upgrade: false
+  motivo: "El algoritmo de random() cambia en la 15 y la misma semilla da otro valor."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: char-no-ascii
+  objeto: "almacen.marca_etiqueta"
+  clase: cambia
+  desde: 15
+  ejecutar: "SELECT almacen.marca_etiqueta('ñ')"
+  bloquea_upgrade: false
+  motivo: "El tipo \"char\" muestra los bytes no ASCII en octal con barra invertida desde la 15."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: regexp-count-propia
+  objeto: "almacen.cuenta_marcas"
+  clase: cambia
+  desde: 15
+  ejecutar: "SELECT almacen.cuenta_marcas('ENV-env-1')"
+  bloquea_upgrade: false
+  motivo: "La 15 incorpora regexp_count(text, text), que distingue mayúsculas y tapa a la función propia."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: nombre-portal-cursor
+  objeto: "almacen.cursor_envios"
+  clase: cambia
+  desde: 16
+  ejecutar: "SELECT almacen.cursor_envios()"
+  bloquea_upgrade: false
+  motivo: "El valor de un cursor ligado deja de ser el nombre de la variable desde la 16."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: date-add-propia
+  objeto: "almacen.fecha_entrega"
+  clase: cambia
+  desde: 16
+  ejecutar: "SELECT almacen.fecha_entrega(1)"
+  bloquea_upgrade: false
+  motivo: "La 16 incorpora date_add(timestamptz, interval), que tapa a la función propia que evita los domingos."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: nombres-slru
+  objeto: "control.nombres_slru"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT control.nombres_slru()"
+  bloquea_upgrade: false
+  motivo: "Los nombres de pg_stat_slru cambian en la 17 (Notify pasa a notify, Xact a transaction)."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: permiso-maintain
+  objeto: "control.permisos_propietario"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT control.permisos_propietario()"
+  bloquea_upgrade: false
+  motivo: "La 17 añade el privilegio MAINTAIN y los permisos por defecto del propietario pasan de 7 a 8."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: nivel-contexto-memoria
+  objeto: "control.contexto_nivel"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT control.contexto_nivel()"
+  bloquea_upgrade: false
+  motivo: "pg_backend_memory_contexts.level empieza en 1 y no en 0 desde la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: explain-buffers
+  objeto: "control.plan_envios"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT control.plan_envios()"
+  bloquea_upgrade: false
+  motivo: "EXPLAIN ANALYZE incluye BUFFERS por defecto desde la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: jit-por-defecto
+  objeto: "control.compilacion_jit"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT control.compilacion_jit()"
+  bloquea_upgrade: false
+  motivo: "JIT queda desactivado por defecto en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: stemmer-neerlandes
+  objeto: "almacen.raices_neerlandes"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT almacen.raices_neerlandes('leveringen schepen')"
+  bloquea_upgrade: false
+  motivo: "El lematizador neerlandés cambia de algoritmo en la 19 y produce otras raíces."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: indice-inet-nativo
+  objeto: "almacen.clientes_red_nativa_idx"
+  clase: sano
+  desde: null
+  ejecutar: null
+  bloquea_upgrade: false
+  motivo: "Usa la clase inet_ops nativa, no la de btree_gist."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: exclusion-btree-gist
+  objeto: "rutas.tramos"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM rutas.tramos WHERE vigencia @> date '2024-06-01'"
+  bloquea_upgrade: false
+  motivo: "Usa btree_gist solo con columnas text; el problema de la 19 es exclusivo de inet y cidr."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: json-exists-entrecomillada
+  objeto: "almacen.es_fragil"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.es_fragil(1)"
+  bloquea_upgrade: false
+  motivo: "El nombre entrecomillado \"json_exists\" no se interpreta como sintaxis SQL/JSON."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: regexp-count-con-esquema
+  objeto: "almacen.cuenta_marcas_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.cuenta_marcas_v2('ENV-env-1')"
+  bloquea_upgrade: false
+  motivo: "La llamada lleva el esquema public y sigue usando la función propia."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: filtro-exponente
+  objeto: "almacen.envios_filtrados_v2"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.envios_filtrados_v2(1)"
+  bloquea_upgrade: false
+  motivo: "El número va separado de OR y 1e2 es un literal numérico válido."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: copy-where-normal
+  objeto: "almacen.carga_filtrada"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.carga_filtrada()"
+  bloquea_upgrade: false
+  motivo: "El WHERE del COPY solo usa columnas normales; tableoid se consulta después, en un SELECT."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: extract-epoch-14
+  objeto: "almacen.horas_transito"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.horas_transito(1)"
+  bloquea_upgrade: false
+  motivo: "En la 14 EXTRACT ya devuelve numeric, por lo que no hay cambio posterior."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: atomic-sano
+  objeto: "almacen.superficie_total"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.superficie_total(1)::text"
+  bloquea_upgrade: false
+  motivo: "Función BEGIN ATOMIC que solo depende de una tabla propia con columna generada."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: cursor-en-for
+  objeto: "almacen.recorre_envios"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT almacen.recorre_envios()"
+  bloquea_upgrade: false
+  motivo: "Recorre el cursor con FOR sin usar el nombre del portal; merge es solo una variable."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: regla-return-ya-vista
+  objeto: "rutas.tramos_cortos"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM rutas.tramos_cortos"
+  bloquea_upgrade: false
+  motivo: "Se creó con una regla _RETURN, pero el catálogo ya la guarda como vista y se vuelca con CREATE VIEW."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: nombres-solo-en-texto
+  objeto: "rutas.aviso_ruta"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT rutas.aviso_ruta('prueba')"
+  bloquea_upgrade: false
+  motivo: "GRANT RULE, lc_ctype y old_snapshot_threshold solo aparecen en literales de mensaje."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: is-in-backup-propia
+  objeto: "control.estado_copia"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.estado_copia()"
+  bloquea_upgrade: false
+  motivo: "Llama a una función propia control.pg_is_in_backup(), no a la del sistema."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: columnas-propias-homonimas
+  objeto: "control.ultimo_oid_propio"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.ultimo_oid_propio()"
+  bloquea_upgrade: false
+  motivo: "datlastsysoid y parent son columnas de una tabla propia."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: show-lc-monetary
+  objeto: "control.idioma_mensajes"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.idioma_mensajes()"
+  bloquea_upgrade: false
+  motivo: "lc_monetary sigue existiendo; solo se eliminaron lc_collate y lc_ctype."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: umbral-con-missing-ok
+  objeto: "control.umbral_opcional"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.umbral_opcional()"
+  bloquea_upgrade: false
+  motivo: "Usa missing_ok y coalesce, y devuelve lo mismo exista o no el parámetro."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: refresh-con-search-path
+  objeto: "control.regenera_tarifario_fijo"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT control.regenera_tarifario_fijo()"
+  bloquea_upgrade: false
+  motivo: "La función de la vista materializada fija su propio search_path, como pide la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: vista-wal-records
+  objeto: "control.volumen_wal"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT valido FROM control.volumen_wal"
+  bloquea_upgrade: false
+  motivo: "Solo usa wal_records, que se conserva en pg_stat_wal."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: vista-extract-14
+  objeto: "almacen.envios_abiertos"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT string_agg(referencia || ':' || dia, ',') FROM almacen.envios_abiertos"
+  bloquea_upgrade: false
+  motivo: "La vista ya guarda EXTRACT con tipo numeric desde la 14."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: procedimiento-out
+  objeto: "almacen.cierra_envio"
+  clase: sano
+  desde: null
+  ejecutar: "CALL almacen.cierra_envio(1, NULL)"
+  bloquea_upgrade: false
+  motivo: "Procedimiento con parámetro OUT, admitido desde la 14 y sin cambios posteriores."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"

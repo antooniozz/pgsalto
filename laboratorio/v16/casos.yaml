@@ -1,0 +1,424 @@
+# Verdad de referencia de la base de laboratorio para PostgreSQL 16.
+
+- id: element-types-domain-default
+  objeto: "colegio.dominios_con_defecto"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT colegio.dominios_con_defecto()"
+  bloquea_upgrade: false
+  motivo: "Lee information_schema.element_types.domain_default en SQL dinámico, columna quitada en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: ago-intermedio
+  objeto: "colegio.plazo_reclamacion"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT colegio.plazo_reclamacion('2024-06-20 12:00')"
+  bloquea_upgrade: false
+  motivo: "Compone un intervalo con ago en medio, y la 17 solo lo admite al final."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: daticulocale
+  objeto: "colegio.idioma_base"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT colegio.idioma_base()"
+  bloquea_upgrade: false
+  motivo: "Usa pg_database.daticulocale, renombrada a datlocale en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: json-exists-sin-esquema
+  objeto: "colegio.tiene_alergias"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT colegio.tiene_alergias(1)"
+  bloquea_upgrade: false
+  motivo: "Llama sin esquema a su json_exists, y desde la 17 se interpreta como JSON_EXISTS del estándar, con una ruta jsonpath no válida."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: extension-adminpack
+  objeto: "pg_catalog.adminpack"
+  clase: rompe
+  desde: 17
+  ejecutar: null
+  bloquea_upgrade: true
+  motivo: "La extensión adminpack se elimina en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: funcion-adminpack
+  objeto: "colegio.borrar_exportacion"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT colegio.borrar_exportacion('no_existe_lab.tmp')"
+  bloquea_upgrade: false
+  motivo: "Llama a pg_file_unlink, de la extensión adminpack eliminada en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: funcion-bgwriter
+  objeto: "colegio.checkpoints_programados"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT colegio.checkpoints_programados()"
+  bloquea_upgrade: false
+  motivo: "Llama a pg_stat_get_bgwriter_timed_checkpoints(), renombrada en la 17 al crear pg_stat_checkpointer."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: wal-write-format
+  objeto: "colegio.escrituras_wal"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT colegio.escrituras_wal()"
+  bloquea_upgrade: false
+  motivo: "Monta con format() los nombres wal_write y wal_sync, columnas que la 18 quita de pg_stat_wal."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: op-bytes
+  objeto: "colegio.lectura_disco"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT colegio.lectura_disco()"
+  bloquea_upgrade: false
+  motivo: "Usa pg_stat_io.op_bytes, con un comentario en medio del nombre; la 18 quita esa columna."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: vista-memoria-parent
+  objeto: "colegio.v_memoria_sesion"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT (count(*) > 0)::text FROM colegio.v_memoria_sesion"
+  bloquea_upgrade: true
+  motivo: "La vista usa pg_backend_memory_contexts.parent, eliminada en la 18, y no se puede recrear."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: attcacheoff-rowtype
+  objeto: "colegio.revisar_cache_columnas"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT colegio.revisar_cache_columnas()"
+  bloquea_upgrade: false
+  motivo: "Accede a attcacheoff a través de una variable pg_attribute%ROWTYPE; la 18 elimina la columna."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: grant-rule
+  objeto: "colegio.dar_permisos_normas"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT colegio.dar_permisos_normas()"
+  bloquea_upgrade: false
+  motivo: "Recorre una lista de permisos que incluye RULE, que la 18 ya no reconoce."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: particionada-unlogged
+  objeto: "colegio.crear_carga_notas"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT colegio.crear_carga_notas()"
+  bloquea_upgrade: false
+  motivo: "Crea en SQL dinámico una tabla particionada UNLOGGED, prohibida desde la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: fk-colacion
+  objeto: "colegio.horarios_aula_fk"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT count(*)::text FROM colegio.horarios h JOIN colegio.aulas a ON a.codigo = h.aula COLLATE colegio.sin_mayusculas"
+  bloquea_upgrade: true
+  motivo: "La clave ajena une una colación no determinista con otra distinta, y la 18 no permite recrearla."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: funcion-scs-off
+  objeto: "colegio.leer_acta_antigua"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT colegio.leer_acta_antigua('a|b')"
+  bloquea_upgrade: true
+  motivo: "La función fija standard_conforming_strings = off, valor que la 19 rechaza ya al crearla."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: sync-error-count
+  objeto: "colegio.errores_replica"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT colegio.errores_replica()"
+  bloquea_upgrade: false
+  motivo: "Compone a trozos sync_error_count, renombrada a sync_table_error_count en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: mule-internal
+  objeto: "colegio.codificar_para_archivo"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT colegio.codificar_para_archivo('niño')"
+  bloquea_upgrade: false
+  motivo: "Convierte a la codificación MULE_INTERNAL, eliminada en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: gist-inet-exclusion
+  objeto: "colegio.prestamos_equipos_solape"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT count(*)::text FROM colegio.prestamos_equipos WHERE ip = '10.1.0.5' AND periodo && '[2024-01-01,2024-02-01)'"
+  bloquea_upgrade: true
+  motivo: "La restricción de exclusión usa la clase de btree_gist para inet; pg_upgrade a la 19 rechaza el clúster."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: slru-nombres
+  objeto: "colegio.uso_slru"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT colegio.uso_slru()"
+  bloquea_upgrade: false
+  motivo: "Filtra pg_stat_slru por Xact, Subtrans y MultiXactOffset, nombres que cambian en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: abreviatura-ist
+  objeto: "colegio.clase_en_linea_utc"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT colegio.clase_en_linea_utc('2024-01-15 12:00')"
+  bloquea_upgrade: false
+  motivo: "La 18 da prioridad a la abreviatura de la zona de la sesión: IST pasa de Israel a India."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: explain-filas
+  objeto: "colegio.filas_reales"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT colegio.filas_reales('SELECT * FROM colegio.cursos')"
+  bloquea_upgrade: false
+  motivo: "Extrae rows= de EXPLAIN ANALYZE, que desde la 18 lleva decimales."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: trigger-diferido-rol
+  objeto: "colegio.matricular_como_secretaria"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT colegio.matricular_como_secretaria()"
+  bloquea_upgrade: false
+  motivo: "El trigger diferido se ejecutaba con el rol del final y desde la 18 con el rol que hizo el cambio."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: trimestre-negativo
+  objeto: "colegio.trimestre_desfase"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT colegio.trimestre_desfase('-4 months')"
+  bloquea_upgrade: false
+  motivo: "La 18 cambia el resultado de extract(quarter) con intervalos negativos."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: array-sort-tapada
+  objeto: "colegio.boletin"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT colegio.boletin(1, 'mates')"
+  bloquea_upgrade: false
+  motivo: "Llama sin esquema a su array_sort(anyarray), que ordena de mayor a menor; la 18 trae otra en pg_catalog que ordena al revés."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: json-array-vacio
+  objeto: "colegio.alumnos_curso_json"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT colegio.alumnos_curso_json('9Z')"
+  bloquea_upgrade: false
+  motivo: "JSON_ARRAY con una subconsulta sin filas daba NULL y desde la 19 da una lista vacía."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: raices-neerlandes
+  objeto: "colegio.indexar_texto_neerlandes"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT colegio.indexar_texto_neerlandes('de lopende kinderen en gebouwen')"
+  bloquea_upgrade: false
+  motivo: "La 19 cambia el algoritmo de raíces del neerlandés."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: max-locks
+  objeto: "colegio.capacidad_bloqueos"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT colegio.capacidad_bloqueos()"
+  bloquea_upgrade: false
+  motivo: "Calcula con max_locks_per_transaction, cuyo valor por defecto pasa de 64 a 128 en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: ayuda-texto
+  objeto: "colegio.ayuda_migracion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.ayuda_migracion()"
+  bloquea_upgrade: false
+  motivo: "Los nombres retirados solo aparecen en comentarios anidados y en un mensaje."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: tabla-pg-stat-io
+  objeto: "colegio.lectura_disco_dia"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.lectura_disco_dia('2024-01-10')"
+  bloquea_upgrade: false
+  motivo: "Consulta la tabla propia colegio.pg_stat_io, que tiene su columna op_bytes."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: op-bytes-portable
+  objeto: "colegio.lectura_disco_portable"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.lectura_disco_portable()"
+  bloquea_upgrade: false
+  motivo: "Elige la expresión según la versión del servidor antes de ejecutar el SQL dinámico."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: tabla-element-types
+  objeto: "colegio.tipos_propios"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.tipos_propios()"
+  bloquea_upgrade: false
+  motivo: "Lee domain_default de una tabla propia, no de information_schema."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: array-reverse-exacta
+  objeto: "colegio.boletin_sobre_cien"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.boletin_sobre_cien(1, 'mates')"
+  bloquea_upgrade: false
+  motivo: "Su array_reverse(int[]) casa exactamente con el argumento y gana a la array_reverse(anyarray) de la 18."
+  fuente: "https://www.postgresql.org/docs/current/typeconv-func.html"
+
+- id: json-exists-con-esquema
+  objeto: "colegio.usa_comedor"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.usa_comedor(1)"
+  bloquea_upgrade: false
+  motivo: "Llama a colegio.json_exists con esquema, sin confusión con JSON_EXISTS del estándar."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: ago-correcto
+  objeto: "colegio.plazo_reclamacion_nuevo"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.plazo_reclamacion_nuevo('2024-06-20 12:00')"
+  bloquea_upgrade: false
+  motivo: "El intervalo compuesto termina en ago, como exige la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: trimestre-de-fecha
+  objeto: "colegio.trimestre_fecha"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.trimestre_fecha('2024-05-03')"
+  bloquea_upgrade: false
+  motivo: "extract(quarter) sobre fechas no cambia; solo lo hace con intervalos negativos."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: zona-completa
+  objeto: "colegio.clase_en_linea_utc_zona"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.clase_en_linea_utc_zona('2024-01-15 12:00')"
+  bloquea_upgrade: false
+  motivo: "Usa el nombre completo de la zona en vez de una abreviatura ambigua."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: json-array-coalesce
+  objeto: "colegio.alumnos_curso_json_seguro"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.alumnos_curso_json_seguro('9Z')"
+  bloquea_upgrade: false
+  motivo: "Ya convertía el NULL en una lista vacía, así que el resultado es el mismo en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: texto-simple
+  objeto: "colegio.indexar_texto_simple"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.indexar_texto_simple('de lopende kinderen')"
+  bloquea_upgrade: false
+  motivo: "La configuración simple no usa algoritmos de raíces."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: trigger-inmediato-rol
+  objeto: "colegio.baja_como_secretaria"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.baja_como_secretaria()"
+  bloquea_upgrade: false
+  motivo: "El trigger AFTER no es diferido y se ejecuta con el mismo rol en todas las versiones."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: alias-new-returning
+  objeto: "colegio.ampliar_curso"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.ampliar_curso('1A', 0)"
+  bloquea_upgrade: false
+  motivo: "El alias propio new tiene preferencia sobre el new que RETURNING admite desde la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: tabla-rule
+  objeto: "colegio.publicar_normas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.publicar_normas()"
+  bloquea_upgrade: false
+  motivo: "Concede SELECT sobre una tabla llamada rule; no usa el privilegio RULE."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: unlogged-sin-particiones
+  objeto: "colegio.crear_carga_faltas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.crear_carga_faltas()"
+  bloquea_upgrade: false
+  motivo: "La tabla UNLOGGED no está particionada; PARTITION BY solo sale en un comentario."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: scs-on
+  objeto: "colegio.leer_acta_nueva"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.leer_acta_nueva(E'a\\\\b')"
+  bloquea_upgrade: false
+  motivo: "Fija standard_conforming_strings a on, valor que la 19 sigue aceptando."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: explain-sin-analyze
+  objeto: "colegio.plan_de"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.plan_de('SELECT * FROM colegio.cursos')"
+  bloquea_upgrade: false
+  motivo: "EXPLAIN sin ANALYZE no muestra filas reales ni BUFFERS."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: umbral-missing-ok
+  objeto: "colegio.umbral_instantaneas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT colegio.umbral_instantaneas()"
+  bloquea_upgrade: false
+  motivo: "Pide old_snapshot_threshold con missing_ok y pone el mismo valor por defecto si falta."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: fk-misma-colacion
+  objeto: "colegio.incidencias_aula"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT a.planta::text FROM colegio.incidencias_aula i JOIN colegio.aulas a ON a.codigo = i.aula"
+  bloquea_upgrade: false
+  motivo: "Los dos lados de la clave ajena tienen la misma colación no determinista, y eso está permitido en la 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: exclusion-libros
+  objeto: "colegio.prestamos_libros_solape"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM colegio.prestamos_libros WHERE libro = 100"
+  bloquea_upgrade: false
+  motivo: "Usa btree_gist sobre int4, sin columnas inet ni cidr."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"

@@ -10,7 +10,8 @@ import yaml
 from .modelos import CONFIANZAS, GRAVEDADES, Consulta, ErrorPgsalto, Patron, Regla
 
 GRUPOS = {"sql", "app", "shell", "conf"}
-_CLAVES = {"id", "titulo", "cambio", "arreglo", "gravedad", "confianza", "extra", "detectar", "condicion_bd"}
+_CLAVES = {"id", "titulo", "cambio", "arreglo", "gravedad", "confianza", "extra", "detectar"}
+_CLAVES |= {"condicion_bd", "excluir_bd"}
 _CLAVES_DETECTOR = {"patron", "consulta", "parametro", "en", "zona", "requiere", "salvo", "desde"}
 
 _SQL_PARAMETRO = """
@@ -23,6 +24,11 @@ cross join unnest(s.setconfig) c
 left join pg_roles r on r.oid = s.setrole
 left join pg_database d on d.oid = s.setdatabase
 where split_part(c, '=', 1) = any(%(nombres)s)
+union all
+-- Las funciones en sql y plpgsql ya se leen enteras. De las demás solo se lee el cuerpo.
+select 'función ' || p.oid::regprocedure, c
+from pg_proc p join pg_language l on l.oid = p.prolang cross join unnest(p.proconfig) c
+where l.lanname not in ('sql', 'plpgsql') and split_part(c, '=', 1) = any(%(nombres)s)
 """
 
 
@@ -59,8 +65,14 @@ def _regla(d: dict, version: int, fuente: str) -> Regla:
             consultas.append(Consulta(det["consulta"], det.get("desde", 0)))
         elif "parametro" in det:
             nombres = det["parametro"]
-            patron = _regex(r"\b(?:" + "|".join(map(re.escape, nombres)) + r")\b", ident)
-            patrones.append(Patron(patron, ("sql", "app", "shell", "conf")))
+            n = "(?:" + "|".join(map(re.escape, nombres)) + ")"
+            patrones.append(Patron(_regex(rf"\b{n}\b", ident), ("app", "shell", "conf")))
+            # En SQL, el nombre suelto puede ser una columna propia: solo cuenta si se usa como parámetro.
+            uso = (
+                rf"\bSET\s+(?:(?:SESSION|LOCAL)\s+)?\"?{n}\b\"?\s*(?:=|TO\b|')|\b(?:SHOW|RESET)\s+\"?{n}\b"
+                rf"|'{n}'(?!\s*,\s*true\b)|-c\s*{n}\s*="
+            )
+            patrones.append(Patron(_regex(uso, ident), ("sql",)))
             consultas.append(Consulta(_SQL_PARAMETRO, 0, {"nombres": nombres}))
         else:
             patrones.append(
@@ -74,6 +86,7 @@ def _regla(d: dict, version: int, fuente: str) -> Regla:
             )
     exigir(not d.get("detectar") or d.get("arreglo"), "una regla con detección necesita 'arreglo'")
     cond = d.get("condicion_bd")
+    excl = d.get("excluir_bd")
     return Regla(
         id=ident,
         version=version,
@@ -88,6 +101,7 @@ def _regla(d: dict, version: int, fuente: str) -> Regla:
         consultas=tuple(consultas),
         condicion=Consulta(cond["consulta"], cond.get("desde", 0)) if cond else None,
         condicion_motivo=cond["motivo"] if cond else "",
+        excluir=Consulta(excl["consulta"], excl.get("desde", 0)) if excl else None,
     )
 
 
@@ -114,6 +128,7 @@ def para_salto(catalogo: dict[int, list[Regla]], de: int, a: int) -> list[Regla]
         raise ErrorPgsalto(f"La versión de destino ({a}) debe ser mayor que la de origen ({de}).")
     faltan = [v for v in range(de + 1, a + 1) if v not in catalogo]
     if faltan:
-        disponibles = f"{min(catalogo) - 1} a {max(catalogo)}"
+        disponibles = f"{min(filter(None, catalogo)) - 1} a {max(catalogo)}"
         raise ErrorPgsalto(f"No hay catálogo para la versión {faltan}. Saltos disponibles: de {disponibles}.")
-    return [r for v in range(de + 1, a + 1) for r in catalogo[v]]
+    # La versión 0 guarda lo que impide pg_upgrade en cualquier salto.
+    return [r for v in (0, *range(de + 1, a + 1)) for r in catalogo.get(v, [])]

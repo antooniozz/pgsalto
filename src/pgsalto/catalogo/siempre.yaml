@@ -1,0 +1,51 @@
+version: 0
+fuente: https://www.postgresql.org/docs/current/pgupgrade.html
+# Lo que impide pg_upgrade en cualquier salto, sea cual sea la versión.
+cambios:
+  - id: PG0-TRANSACCIONES-PREPARADAS
+    titulo: Hay transacciones preparadas sin terminar
+    cambio: pg_upgrade se niega a continuar, sea cual sea el salto. Mira todas las bases del servidor.
+    arreglo: Termínalas con COMMIT PREPARED o ROLLBACK PREPARED desde su base de datos.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          select 'transacción preparada ' || quote_literal(gid),
+                 'base ' || database || ', rol ' || owner || ', desde ' || prepared::timestamp(0)
+          from pg_prepared_xacts
+  - id: PG0-COLUMNAS-REG
+    titulo: Columnas con tipos reg* que guardan un OID
+    cambio: "pg_upgrade no conserva los OID a los que apuntan regproc, regprocedure, regoper, regoperator, regconfig, regdictionary, regcollation y regnamespace, y rechaza el clúster. regclass, regrole y regtype sí se admiten."
+    arreglo: Pasa la columna a text, o quítala antes de subir y créala después.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          with recursive tipos as (
+            select oid from pg_type where typnamespace = 'pg_catalog'::regnamespace
+              and typname in ('regproc', 'regprocedure', 'regoper', 'regoperator', 'regconfig', 'regdictionary',
+                              'regcollation', 'regnamespace')
+            union
+            select x.oid from tipos t cross join lateral (
+              select y.oid from pg_type y where y.typelem = t.oid and y.typtype = 'b' or y.typbasetype = t.oid
+              union all select r.rngtypid from pg_range r where r.rngsubtype = t.oid
+              union all select c.reltype from pg_attribute a join pg_class c on c.oid = a.attrelid
+              where a.atttypid = t.oid and c.relkind = 'c' and a.attnum > 0 and not a.attisdropped) x
+          )
+          select 'columna ' || format('%I.%I.%I', n.nspname, c.relname, a.attname), 'tipo ' || format_type(a.atttypid, a.atttypmod)
+          from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+          where a.atttypid in (select oid from tipos) and c.relkind in ('r', 'm', 'i') and c.oid >= 16384
+            and a.attnum > 0 and not a.attisdropped and n.nspname !~ '^pg_(toast_)?temp'
+  - id: PG0-BASES-SIN-CONEXION
+    titulo: Bases de datos que no admiten conexiones
+    cambio: pg_upgrade tiene que entrar en todas, salvo template0, y rechaza el clúster si no puede.
+    arreglo: Permite las conexiones con ALTER DATABASE ... ALLOW_CONNECTIONS true, o borra la base si sobra.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          select 'base de datos ' || quote_ident(datname), 'no admite conexiones'
+          from pg_database where datname <> 'template0' and (not datallowconn or datconnlimit = -2)

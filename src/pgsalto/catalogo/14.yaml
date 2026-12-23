@@ -19,7 +19,31 @@ cambios:
       - patron: '\b(SFUNC|PROCEDURE|FUNCTION)\s*=\s*(pg_catalog\.)?(array_append|array_prepend|array_cat|array_positions?|array_remove|array_replace|width_bucket)\b'
   - id: PG14-OPERADORES-CONTENCION
     titulo: Desaparecen los operadores de contención @ y ~
-    cambio: Se eliminan en tipos geométricos, cube, hstore, intarray y seg. Hay que usar @> y <@. No se detecta solo porque @ y ~ tienen otros usos válidos.
+    cambio: Se eliminan en tipos geométricos y, al actualizar la extensión, en cube, hstore, intarray y seg. @ y ~ tienen otros usos que siguen siendo válidos, como el valor absoluto y las expresiones regulares.
+    arreglo: Usa <@ en lugar de @ y @> en lugar de ~ cuando compares formas o puntos.
+    gravedad: alta
+    detectar:
+      - consulta: |
+          with ops as (
+            select oid, oprname from pg_operator
+            where oid < 16384 and oprname in ('@', '~') and (oprleft::regtype::text in ('box', 'circle', 'path', 'polygon')
+              or oprright::regtype::text in ('box', 'circle', 'path', 'polygon', 'line', 'lseg'))
+          ), arboles as (
+            select case c.relkind when 'v' then 'vista ' when 'm' then 'vista materializada ' else 'regla en ' end
+                   || c.oid::regclass::text as lugar, r.ev_action::text || coalesce(r.ev_qual::text, '') as arbol
+            from pg_rewrite r join pg_class c on c.oid = r.ev_class where c.oid >= 16384
+            union all
+            select 'índice ' || indexrelid::regclass::text, coalesce(indexprs::text, '') || coalesce(indpred::text, '')
+            from pg_index where indexrelid >= 16384 and (indexprs is not null or indpred is not null)
+            union all
+            select 'restricción ' || conname || ' en ' || conrelid::regclass::text, conbin::text
+            from pg_constraint where conbin is not null and conrelid >= 16384
+          )
+          select distinct lugar, 'operador ' || oprname from arboles join ops on arbol ~ (':opno ' || ops.oid || '\M')
+      - patron: '(?<=[\w)\]"])(?<!\bSELECT)(?<!\bWHERE)(?<!\bAND)(?<!\bOR)(?<!\bNOT)(?<!\bON)(?<!\bBY)(?<!\bWHEN)(?<!\bTHEN)(?<!\bELSE)(?<!\bRETURN)(?<!\bRETURNING)\s*(?<![~!@#%^&|<>=*/?+-])[@~](?![~!@#%^&|<>=*/?+-])\s*(?=[a-z_"$(])'
+        en: [sql]
+        zona: codigo
+        requiere: '::\s*(point|circle|box|polygon|lseg)\b|\b(point|circle|box|polygon)\s*\(|\b\w+\s+(point|circle|box|polygon|lseg)\s*[,;)]'
   - id: PG14-TO-TSQUERY
     titulo: to_tsquery() y websearch_to_tsquery() interpretan distinto los tokens descartados
     cambio: Textos con guiones bajos o símbolos entre comillas generan otra consulta y pueden devolver otros resultados.
@@ -54,9 +78,13 @@ cambios:
     confianza: probable
     detectar:
       - patron: '\bnumeric_fac\s*\('
-      - patron: '(?<=[\w)])\s*!(?=\s*(?:[;,)]|FROM\b|AS\b))|!!\s*[\w(]'
+      - patron: '(?<=[\w)])\s*!(?=\s*(?:[;,)]|FROM\b|AS\b))'
         en: [sql]
         zona: codigo
+      - patron: '!!\s*[\w(]'
+        en: [sql]
+        zona: codigo
+        salvo: 'tsquery\b'
   - id: PG14-FACTORIAL-NEGATIVOS
     titulo: factorial() rechaza números negativos
     cambio: Antes devolvía 1 y ahora da error.
@@ -78,12 +106,29 @@ cambios:
   - id: PG14-REGEX-DW
     titulo: \D y \W pueden coincidir con saltos de línea
     cambio: Afecta al modo de expresiones regulares sensible a saltos de línea. [^[:digit:]] y [^[:word:]] conservan lo anterior.
+    arreglo: Cambia \D por [^[:digit:]] y \W por [^[:word:]] si no deben incluir el salto de línea.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - patron: "\\bregexp_(?:replace\\s*\\([^;]{0,500}?(?-i:\\\\[DW])[^']*'\\s*,\\s*E?'(?:[^']|'')*'|(?:match(?:es)?|split_to_\\w+)\\s*\\([^;]{0,500}?(?-i:\\\\[DW])[^']*')\\s*,\\s*'(?-i:[a-z]*[nmp][a-z]*)'"
+        en: [sql]
+        zona: todo
+      - patron: "'\\(\\?(?-i:[a-z]*[nmp][a-z]*)\\)[^']*(?-i:\\\\[DW])"
+        en: [sql]
+        zona: todo
   - id: PG14-REGEX-REFERENCIAS
     titulo: Las referencias hacia atrás en expresiones regulares ignoran restricciones
     cambio: En (^\d+).*\1 la restricción ^ solo se aplica en el grupo original.
   - id: PG14-REGEX-RANGO-W
     titulo: \w no puede ser extremo de un rango en una expresión regular
     cambio: Antes se aceptaba con resultados inesperados y ahora da error.
+    arreglo: 'Escapa el guion o ponlo al final: [\w\-z] o [\wz-].'
+    gravedad: alta
+    confianza: probable
+    detectar:
+      - patron: '\[(?:[^\]\\\n]|\\.){0,200}(?-i:\\w-[_`a-z{|}~])'
+        en: [sql]
+        zona: todo
   - id: PG14-PARAMETROS-PROPIOS
     titulo: Nombres de parámetros propios más estrictos
     cambio: Solo se admiten caracteres válidos en identificadores SQL sin comillas, así que app.mi-clave deja de valer.
@@ -178,3 +223,31 @@ cambios:
     confianza: segura
     detectar:
       - patron: '\bnormal_rand\s*\(\s*-'
+  - id: PG14-FUNCIONES-TAPADAS
+    titulo: Funciones propias tapadas por otras nuevas de PostgreSQL 14
+    cambio: Aparecen bit_count(), date_bin(), string_to_table(), trim_array() y unistr(), entre otras. Si una función propia tiene el mismo nombre y los mismos argumentos, las llamadas sin esquema pasan a usar la del sistema.
+    arreglo: Escribe el esquema en cada llamada o cambia el nombre de la función propia.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          with nuevas(nombre, args) as (values
+            ('bit_count', 'bytea'), ('bit_count', 'bit'), ('bit_xor', 'smallint'), ('bit_xor', 'integer'),
+            ('bit_xor', 'bigint'), ('bit_xor', 'bit'), ('date_bin', 'interval,timestamp without time zone,timestamp without time zone'),
+            ('date_bin', 'interval,timestamp with time zone,timestamp with time zone'),
+            ('ltrim', 'bytea,bytea'), ('rtrim', 'bytea,bytea'), ('string_to_table', 'text,text'),
+            ('string_to_table', 'text,text,text'), ('trim_array', 'anyarray,integer'), ('unistr', 'text')
+          ), propias as (
+            select p.oid, p.proname, regexp_replace(p.proname, '(\W)', '\\\1', 'g') as patron
+            from pg_proc p join nuevas n on n.nombre = p.proname
+            cross join generate_series(p.pronargs::int - p.pronargdefaults, p.pronargs::int) k
+            where p.oid >= 16384 and p.pronamespace <> 'pg_catalog'::regnamespace
+              and array_to_string((p.proargtypes::oid[])[0:k - 1]::regtype[], ',') = n.args
+          )
+          select distinct 'función ' || oid::regprocedure::text, 'mismo nombre y argumentos que la nueva función del sistema'
+          from propias where not exists (select 1 from pg_depend e where e.objid = propias.oid and e.deptype = 'e')
+          union
+          select 'función ' || f.oid::regprocedure::text, 'llama a ' || p.proname || '() sin esquema'
+          from propias p join pg_proc f on f.oid >= 16384 and f.oid <> p.oid
+            and case when strpos(lower(f.prosrc), lower(p.proname)) > 0 then f.prosrc ~* ('(?<![\w."])' || p.patron || '\s*\(') end

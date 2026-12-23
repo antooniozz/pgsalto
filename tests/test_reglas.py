@@ -24,7 +24,7 @@ def test_el_catalogo_cubre_todas_las_notas_oficiales(version):
 
 
 def test_toda_regla_de_texto_tiene_casos():
-    con_patron = {r.id for r in REGLAS.values() if any(p.en != ("sql", "app", "shell", "conf") for p in r.patrones)}
+    con_patron = {r.id for r in REGLAS.values() if r.patrones and not any(c.params for c in r.consultas)}
     assert con_patron <= set(CASOS)
     assert set(CASOS) <= set(REGLAS)
 
@@ -70,7 +70,7 @@ def test_codigo_que_mira_la_version_queda_para_revisar():
 
 
 def test_un_salto_junta_las_versiones_intermedias():
-    assert {r.version for r in para_salto(CATALOGO, 14, 18)} == {15, 16, 17, 18}
+    assert {r.version for r in para_salto(CATALOGO, 14, 18)} == {0, 15, 16, 17, 18}
     with pytest.raises(ErrorPgsalto):
         para_salto(CATALOGO, 18, 17)
     with pytest.raises(ErrorPgsalto):
@@ -113,4 +113,46 @@ def test_linea_exacta_y_huella_estable():
 
 
 def test_una_cadena_sql_baja_la_confianza():
-    assert buscar("PG15-BACKUP-EXCLUSIVO", "raise notice 'pg_start_backup'")[0].confianza == "probable"
+    assert buscar("PG15-BACKUP-EXCLUSIVO", "execute 'select pg_start_backup(1)'")[0].confianza == "probable"
+
+
+@pytest.mark.parametrize(
+    ("sql", "avisa"),
+    [
+        ("raise notice 'use pg_start_backup()'", False),
+        ("raise exception using message = pg_start_backup('x')", True),
+        ("return 'No llame a pg_start_backup()';", False),
+        ("return 'select pg_start_backup(1)';", True),
+        ("return 'pg_start_backup';", True),
+        ("return 'No use ' || pg_start_backup('x');", True),
+        ("raise notice 'copia %', pg_start_backup('x')", True),
+        ("select 'raise ' || 'pg_start_' || 'backup'", True),
+        ("execute 'select pg_start_' || 'backup(1)'", True),
+        ("select 'pg_start_'' || ''backup'", False),
+    ],
+)
+def test_mensajes_y_literales_unidos(sql, avisa):
+    assert bool(buscar("PG15-BACKUP-EXCLUSIVO", sql)) is avisa
+
+
+def test_un_literal_unido_conserva_la_linea():
+    assert buscar("PG15-BACKUP-EXCLUSIVO", "select 1;\nexecute 'a' ||\n 'select ' || 'pg_start_' || 'backup()'")[0].linea == 3
+
+
+@pytest.mark.parametrize(
+    ("sql", "avisa"),
+    [
+        ("set old_snapshot_threshold = 1", True),
+        ("set local old_snapshot_threshold to '1h'", True),
+        ("alter system reset old_snapshot_threshold", True),
+        ("select current_setting('old_snapshot_threshold')", True),
+        ("select set_config('old_snapshot_threshold', '1', true)", True),
+        ("execute 'set old_snapshot_' || 'threshold = 1'", True),
+        ("select coalesce(current_setting('old_snapshot_threshold', true), '-1')", False),
+        ("v := 'No use old_snapshot_threshold';", False),
+        ("insert into avisos values ('SET old_snapshot_threshold; ' || x)", False),
+        ("select old_snapshot_threshold::text from ajustes", False),
+    ],
+)
+def test_un_parametro_se_detecta_por_su_uso(sql, avisa):
+    assert bool(buscar("PG17-OLD-SNAPSHOT", sql)) is avisa

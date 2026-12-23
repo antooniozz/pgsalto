@@ -1,0 +1,433 @@
+# Verdad de referencia de la base de laboratorio para PostgreSQL 15.
+
+- id: lc-collate
+  objeto: "hotel.informe_orden_nombres"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT hotel.informe_orden_nombres()"
+  bloquea_upgrade: false
+  motivo: "Lee el parámetro lc_collate, que la 16 elimina."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: force-parallel-concatenado
+  objeto: "hotel.preparar_sesion_informes"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT hotel.preparar_sesion_informes()"
+  bloquea_upgrade: false
+  motivo: "Compone a trozos un SET de force_parallel_mode, renombrado a debug_parallel_query en la 16."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: fecha-y-m-d
+  objeto: "hotel.fecha_desde_pms"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT hotel.fecha_desde_pms(2024, 5, 4)::text"
+  bloquea_upgrade: false
+  motivo: "Usa el formato de fecha no documentado y2024m05d04, que la 16 deja de admitir."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: cursor-fetch-por-nombre
+  objeto: "hotel.primera_salida"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT hotel.primera_salida()"
+  bloquea_upgrade: false
+  motivo: "Hace FETCH dinámico por el nombre de la variable de cursor, que desde la 16 ya no coincide con el nombre del portal."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: walinspect-till-end
+  objeto: "hotel.actividad_wal"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT hotel.actividad_wal()"
+  bloquea_upgrade: false
+  motivo: "Llama a pg_get_wal_stats_till_end_of_wal, quitada de pg_walinspect 1.1 en la 16; tras pg_upgrade sigue viva hasta ejecutar ALTER EXTENSION UPDATE."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: insert-system-user
+  objeto: "hotel.registrar_acceso"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT hotel.registrar_acceso('caja', 'prueba')"
+  bloquea_upgrade: false
+  motivo: "Escribe sin comillas la columna system_user, que es palabra reservada desde la 16 y da error de sintaxis en el INSERT."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: hija-generada
+  objeto: "hotel.cargos_minibar"
+  clase: rompe
+  desde: 16
+  ejecutar: "SELECT total::text FROM hotel.cargos_minibar"
+  bloquea_upgrade: true
+  motivo: "La columna total es generada en la hija pero no en la madre, algo que la 16 rechaza al restaurar."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: vista-bgwriter
+  objeto: "hotel.v_salud_servidor"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT (checkpoints >= 0)::text FROM hotel.v_salud_servidor"
+  bloquea_upgrade: true
+  motivo: "La vista usa columnas checkpoints_* y buffers_backend que la 17 quita de pg_stat_bgwriter, y no se puede recrear."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: bgwriter-format
+  objeto: "hotel.presion_checkpoints"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT hotel.presion_checkpoints()"
+  bloquea_upgrade: false
+  motivo: "Lee checkpoints_req de pg_stat_bgwriter con format() y %I; la 17 pasó ese dato a pg_stat_checkpointer."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: vacuum-dead-tuples
+  objeto: "hotel.limpiezas_en_curso"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT hotel.limpiezas_en_curso()"
+  bloquea_upgrade: false
+  motivo: "Usa num_dead_tuples de pg_stat_progress_vacuum, renombrada a num_dead_item_ids en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: json-value-sin-esquema
+  objeto: "hotel.saludo_cliente"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT hotel.saludo_cliente(1)"
+  bloquea_upgrade: false
+  motivo: "Llama sin esquema a su propia json_value, y desde la 17 se interpreta como JSON_VALUE del estándar, con una ruta jsonpath no válida."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: refresh-search-path
+  objeto: "hotel.refrescar_tarifas"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT hotel.refrescar_tarifas()"
+  bloquea_upgrade: false
+  motivo: "Refresca una vista materializada cuya función tarifa_media busca la tabla sin esquema; la 17 fuerza un search_path seguro durante REFRESH."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: extension-old-snapshot
+  objeto: "public.old_snapshot"
+  clase: rompe
+  desde: 17
+  ejecutar: null
+  bloquea_upgrade: true
+  motivo: "La extensión old_snapshot deja de distribuirse en la 17 junto con old_snapshot_threshold."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: funcion-old-snapshot
+  objeto: "hotel.instantaneas_antiguas"
+  clase: rompe
+  desde: 17
+  ejecutar: "SELECT hotel.instantaneas_antiguas()"
+  bloquea_upgrade: false
+  motivo: "Usa pg_old_snapshot_time_mapping, de la extensión old_snapshot retirada en la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: restrict-sqlstate
+  objeto: "hotel.borrar_hotel"
+  clase: rompe
+  desde: 18
+  ejecutar: "SELECT hotel.borrar_hotel(1)"
+  bloquea_upgrade: false
+  motivo: "Captura foreign_key_violation, pero desde la 18 las claves ON DELETE RESTRICT lanzan restrict_violation (23001) y el error se escapa."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: escape-string-warning
+  objeto: "hotel.importar_texto_heredado"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT hotel.importar_texto_heredado('a\\b')"
+  bloquea_upgrade: false
+  motivo: "Fija escape_string_warning, con el nombre montado con concat_ws, y la 19 elimina ese parámetro."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: gist-inet
+  objeto: "hotel.conexiones_wifi_ip_idx"
+  clase: rompe
+  desde: 19
+  ejecutar: "SELECT count(*)::text FROM hotel.conexiones_wifi WHERE ip = '10.0.0.15'"
+  bloquea_upgrade: true
+  motivo: "Índice GiST de btree_gist sobre inet (gist_inet_ops); pg_upgrade a la 19 rechaza el clúster."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: cursor-nombre-devuelto
+  objeto: "hotel.abrir_listado_llegadas"
+  clase: cambia
+  desde: 16
+  ejecutar: "SELECT hotel.abrir_listado_llegadas()"
+  bloquea_upgrade: false
+  motivo: "Devuelve el nombre del cursor: antes el de la variable y desde la 16 uno generado como <unnamed portal 1>."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: select-system-user
+  objeto: "hotel.primer_usuario_acceso"
+  clase: cambia
+  desde: 16
+  ejecutar: "SELECT hotel.primer_usuario_acceso()"
+  bloquea_upgrade: false
+  motivo: "system_user sin comillas deja de ser la columna y pasa a ser la función SYSTEM_USER de la 16."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: entero-hexadecimal
+  objeto: "hotel.es_numero_habitacion"
+  clase: cambia
+  desde: 16
+  ejecutar: "SELECT hotel.es_numero_habitacion('0x1F')"
+  bloquea_upgrade: false
+  motivo: "Valida enteros probando la conversión, y desde la 16 textos como 0x1F o 1_000 son enteros válidos."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: to-bin-tapada
+  objeto: "hotel.mascara_servicios"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT hotel.mascara_servicios(1)"
+  bloquea_upgrade: false
+  motivo: "Llama sin esquema a su to_bin(integer); la 17 trae una en pg_catalog que gana y no rellena con ceros."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: walfile-limite
+  objeto: "hotel.fichero_wal_copia"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT hotel.fichero_wal_copia()"
+  bloquea_upgrade: false
+  motivo: "En el límite de un segmento, pg_walfile_name devolvía el segmento anterior y desde la 17 el actual."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: attstattarget
+  objeto: "hotel.columnas_sin_ajuste"
+  clase: cambia
+  desde: 17
+  ejecutar: "SELECT hotel.columnas_sin_ajuste('hotel.clientes')"
+  bloquea_upgrade: false
+  motivo: "Busca attstattarget = -1, pero desde la 17 el valor por defecto se guarda como NULL."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: contar-restricciones
+  objeto: "hotel.numero_restricciones"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT hotel.numero_restricciones('hotel.habitaciones')"
+  bloquea_upgrade: false
+  motivo: "Cuenta todas las filas de pg_constraint, y la 18 guarda ahí también los NOT NULL."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: jsonb-null-entero
+  objeto: "hotel.descuento_cliente"
+  clase: cambia
+  desde: 18
+  ejecutar: "SELECT hotel.descuento_cliente(2)"
+  bloquea_upgrade: false
+  motivo: "Convertir un null de jsonb a entero daba error y desde la 18 devuelve NULL."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: compresion-toast
+  objeto: "hotel.compresion_opiniones"
+  clase: cambia
+  desde: 19
+  ejecutar: "SELECT hotel.compresion_opiniones()"
+  bloquea_upgrade: false
+  motivo: "Informa del método de compresión TOAST, cuyo valor por defecto pasa de pglz a lz4 en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: solo-comentarios
+  objeto: "hotel.resumen_mantenimiento"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.resumen_mantenimiento()"
+  bloquea_upgrade: false
+  motivo: "Los nombres retirados solo aparecen en comentarios."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: solo-mensajes
+  objeto: "hotel.avisos_instalacion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.avisos_instalacion()"
+  bloquea_upgrade: false
+  motivo: "Los parámetros retirados solo aparecen dentro de textos y mensajes."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: system-user-comillas
+  objeto: "hotel.registrar_acceso_seguro"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.registrar_acceso_seguro('caja', 'prueba')"
+  bloquea_upgrade: false
+  motivo: "Escribe la columna \"system_user\" entre comillas, así que no choca con la palabra reservada."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: checkpoints-portable
+  objeto: "hotel.presion_checkpoints_portable"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.presion_checkpoints_portable()"
+  bloquea_upgrade: false
+  motivo: "Elige la vista según server_version_num, y funciona antes y después de la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: tabla-pg-stat-bgwriter
+  objeto: "hotel.checkpoints_del_dia"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.checkpoints_del_dia('2024-05-01')"
+  bloquea_upgrade: false
+  motivo: "Consulta una tabla propia llamada hotel.pg_stat_bgwriter, no la vista del sistema."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: json-value-propia
+  objeto: "hotel.json_value"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.json_value('{\"a\":\"b\"}'::jsonb, 'a')"
+  bloquea_upgrade: false
+  motivo: "Función propia llamada json_value: su definición y su llamada con esquema siguen siendo válidas."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: json-value-con-esquema
+  objeto: "hotel.idioma_cliente"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.idioma_cliente(1)"
+  bloquea_upgrade: false
+  motivo: "Llama a hotel.json_value con esquema, por lo que no se confunde con JSON_VALUE del estándar."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: refresh-seguro
+  objeto: "hotel.refrescar_plazas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.refrescar_plazas()"
+  bloquea_upgrade: false
+  motivo: "La vista materializada usa una función que ya fija su propio search_path."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: fk-no-action
+  objeto: "hotel.borrar_cliente"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.borrar_cliente(1)"
+  bloquea_upgrade: false
+  motivo: "La clave ajena es NO ACTION, que sigue lanzando foreign_key_violation (23503)."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: cursor-con-nombre
+  objeto: "hotel.abrir_listado_salidas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.abrir_listado_salidas()"
+  bloquea_upgrade: false
+  motivo: "Asigna el nombre del portal antes de OPEN, que es la forma recomendada desde la 16."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: crc32-texto
+  objeto: "hotel.control_tarjeta"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.control_tarjeta('A-1')"
+  bloquea_upgrade: false
+  motivo: "Su crc32(text) no choca con la crc32(bytea) de la 18 porque el argumento es text."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: walfile-intermedio
+  objeto: "hotel.fichero_wal_intermedio"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.fichero_wal_intermedio()"
+  bloquea_upgrade: false
+  motivo: "La posición no cae en el límite de un segmento y el resultado de pg_walfile_name no varía."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: contar-claves
+  objeto: "hotel.numero_claves"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.numero_claves('hotel.habitaciones')"
+  bloquea_upgrade: false
+  motivo: "Filtra por contype, así que los NOT NULL que añade la 18 no cuentan."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: jsonb-null-texto
+  objeto: "hotel.descuento_cliente_texto"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.descuento_cliente_texto(2)"
+  bloquea_upgrade: false
+  motivo: "Usa ->> antes de convertir, que siempre ha dado NULL."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: lc-collate-con-alternativa
+  objeto: "hotel.orden_configurado"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.orden_configurado()"
+  bloquea_upgrade: false
+  motivo: "Pide lc_collate con missing_ok y, si falta, lo toma de pg_database."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: ago-al-final
+  objeto: "hotel.limite_cancelacion"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.limite_cancelacion('2024-05-04 12:00')"
+  bloquea_upgrade: false
+  motivo: "El intervalo lleva ago al final, que es la única posición que admite la 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+
+- id: unlogged-normal
+  objeto: "hotel.preparar_carga"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT hotel.preparar_carga()"
+  bloquea_upgrade: false
+  motivo: "Crea una tabla UNLOGGED sin particiones, permitida en todas las versiones."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+
+- id: gist-inet-nativo
+  objeto: "hotel.redes_internas_red_idx"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM hotel.redes_internas WHERE red >>= '10.0.0.9'"
+  bloquea_upgrade: false
+  motivo: "El índice usa inet_ops, la clase nativa del servidor, y no la de btree_gist."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: exclusion-btree-gist
+  objeto: "hotel.reservas_sin_solape"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM hotel.reservas WHERE habitacion_id = 1 AND estancia && '[2024-05-01,2024-05-10)'"
+  bloquea_upgrade: false
+  motivo: "Usa btree_gist, pero sobre int4 y daterange, no sobre inet."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+
+- id: unico-nulls-not-distinct
+  objeto: "hotel.canales_venta_codigo_uq"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM hotel.canales_venta WHERE codigo IS NULL"
+  bloquea_upgrade: false
+  motivo: "Es un índice único NULLS NOT DISTINCT que no respalda ninguna clave primaria."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: generada-coherente
+  objeto: "hotel.facturas"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT sum(importe)::text FROM hotel.facturas"
+  bloquea_upgrade: false
+  motivo: "La columna es generada tanto en la tabla madre como en la partición."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+
+- id: pk-nulls-not-distinct
+  objeto: "hotel.tarjetas_llave"
+  clase: sano
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM hotel.tarjetas_llave"
+  bloquea_upgrade: false
+  motivo: "La 16 prohíbe crear claves primarias sobre índices NULLS NOT DISTINCT, pero su pg_dump (y pg_upgrade) escribe esta como PRIMARY KEY normal y se restaura sin problema."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"

@@ -19,7 +19,7 @@ cambios:
     gravedad: alta
     confianza: segura
     detectar:
-      - patron: '\b(pg_start_backup|pg_stop_backup|pg_backup_start_time|pg_is_in_backup)\b'
+      - patron: '(?:(?<![\w."])|\bpg_catalog"?\s*\.\s*)"?\b(pg_start_backup|pg_stop_backup|pg_backup_start_time|pg_is_in_backup)\b'
         en: [sql, app, shell]
   - id: PG15-HASH-MEM
     titulo: hash_mem_multiplier sube a 2.0 por defecto
@@ -115,7 +115,7 @@ cambios:
   - id: PG15-TIPO-CHAR
     titulo: El tipo interno "char" muestra distinto los bytes no ASCII
     cambio: Salen como barra invertida y tres dígitos octales. No afecta a char(n).
-    arreglo: Revisa esas columnas. Lo normal es usar text o char(1).
+    arreglo: Revisa esas columnas y conversiones. Lo normal es usar text o char(1).
     gravedad: baja
     detectar:
       - consulta: |
@@ -123,6 +123,9 @@ cambios:
           from pg_attribute a join pg_class c on c.oid = a.attrelid
           where a.atttypid = '"char"'::regtype and c.oid >= 16384 and c.relkind in ('r', 'p')
             and a.attnum > 0 and not a.attisdropped
+      - patron: '(?<=[\w)\]])\s*::\s*"char"'
+        en: [sql]
+        zona: todo
   - id: PG15-ROL-ADMIN-PROPIO
     titulo: Un rol ya no puede administrar sus propios miembros por defecto
     cambio: Necesita ADMIN OPTION explícito.
@@ -206,6 +209,7 @@ cambios:
     extra: true
     detectar:
       - patron: '\bdatlastsysoid\b'
+        requiere: '\bpg_database\b'
   - id: PG15-GEOMETRICAS
     titulo: Desaparecen funciones geométricas que nunca se implementaron
     cambio: Son close_lb(), close_sl(), dist_bl(), dist_lb() y path_center().
@@ -215,3 +219,49 @@ cambios:
     extra: true
     detectar:
       - patron: '\b(close_lb|close_sl|dist_bl|dist_lb|path_center)\s*\('
+  - id: PG15-NUMEROS-CONCATENADOS
+    titulo: Un número pegado a una palabra en SQL dinámico
+    cambio: Al montar una consulta por trozos, 'id=' || n || 'AND ...' o format('id = %sOR ...', n) producen 1AND y 1OR. Antes se aceptaba y ahora da error.
+    arreglo: Pon un espacio antes de la palabra, o mejor aún, pasa el valor con USING.
+    gravedad: media
+    extra: true
+    detectar:
+      - patron: "(?<=[\\w)\\]])\\s*\\|\\|\\s*E?'(?-i:AND|OR|ORDER|GROUP|HAVING|LIMIT|OFFSET|UNION|WHERE|THEN|ELSE|FROM|and|or|order|group|limit|union)\\s|%(?:\\d+\\$)?s(?-i:AND|OR|ORDER|GROUP|HAVING|LIMIT|OFFSET|UNION|WHERE|THEN|ELSE|FROM)\\s"
+        en: [sql]
+        zona: todo
+      - patron: "(?<=[\\w)\\]])\\s*[.+]\\s*[\"'](?-i:AND|OR|ORDER BY|GROUP BY|LIMIT)\\s"
+        en: [app]
+        zona: todo
+        requiere: '\b(SELECT\b[^;]+\bFROM|UPDATE\b[^;]+\bSET|DELETE\s+FROM)\b'
+  - id: PG15-FUNCIONES-TAPADAS
+    titulo: Funciones propias tapadas por otras nuevas de PostgreSQL 15
+    cambio: Aparecen regexp_count(), regexp_instr(), regexp_like() y regexp_substr(). Si una función propia tiene el mismo nombre y los mismos argumentos, las llamadas sin esquema pasan a usar la del sistema.
+    arreglo: Escribe el esquema en cada llamada o cambia el nombre de la función propia.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          with nuevas(nombre, args) as (values
+            ('regexp_count', 'text,text'), ('regexp_count', 'text,text,integer'), ('regexp_count', 'text,text,integer,text'),
+            ('regexp_instr', 'text,text'), ('regexp_instr', 'text,text,integer'), ('regexp_instr', 'text,text,integer,integer'),
+            ('regexp_instr', 'text,text,integer,integer,integer'), ('regexp_instr', 'text,text,integer,integer,integer,text'),
+            ('regexp_instr', 'text,text,integer,integer,integer,text,integer'),
+            ('regexp_like', 'text,text'), ('regexp_like', 'text,text,text'),
+            ('regexp_replace', 'text,text,text,integer'), ('regexp_replace', 'text,text,text,integer,integer'),
+            ('regexp_replace', 'text,text,text,integer,integer,text'),
+            ('regexp_substr', 'text,text'), ('regexp_substr', 'text,text,integer'), ('regexp_substr', 'text,text,integer,integer'),
+            ('regexp_substr', 'text,text,integer,integer,text'), ('regexp_substr', 'text,text,integer,integer,text,integer')
+          ), propias as (
+            select p.oid, p.proname, regexp_replace(p.proname, '(\W)', '\\\1', 'g') as patron
+            from pg_proc p join nuevas n on n.nombre = p.proname
+            cross join generate_series(p.pronargs::int - p.pronargdefaults, p.pronargs::int) k
+            where p.oid >= 16384 and p.pronamespace <> 'pg_catalog'::regnamespace
+              and array_to_string((p.proargtypes::oid[])[0:k - 1]::regtype[], ',') = n.args
+          )
+          select distinct 'función ' || oid::regprocedure::text, 'mismo nombre y argumentos que la nueva función del sistema'
+          from propias where not exists (select 1 from pg_depend e where e.objid = propias.oid and e.deptype = 'e')
+          union
+          select 'función ' || f.oid::regprocedure::text, 'llama a ' || p.proname || '() sin esquema'
+          from propias p join pg_proc f on f.oid >= 16384 and f.oid <> p.oid
+            and case when strpos(lower(f.prosrc), lower(p.proname)) > 0 then f.prosrc ~* ('(?<![\w."])' || p.patron || '\s*\(') end

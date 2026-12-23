@@ -14,6 +14,13 @@ SQL = {"sql"}
 APP = {"php", "java", "python", "js", "go", "csharp", "xml"}
 
 _DOLAR = re.compile(r"\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$")
+# Textos que nunca se ejecutan: el mensaje de RAISE, y RETURN 'frase'; si no empieza como una orden SQL.
+_RAISE = re.compile(r"\bRAISE\s+(?:(?:DEBUG|LOG|INFO|NOTICE|WARNING|EXCEPTION)\s*)?E?(?=')", re.IGNORECASE)
+_RETURN = re.compile(
+    r"\bRETURN\s+E?(?='(?!\s*(?:SELECT|WITH|INSERT|UPDATE|DELETE|MERGE|CALL|DO|SET|SHOW|RESET|ALTER|CREATE|DROP"
+    r"|GRANT|REVOKE|COPY|TRUNCATE|REFRESH|REINDEX|ANALYZE|VACUUM|EXPLAIN|FETCH|LOCK|EXECUTE|BEGIN)\b))",
+    re.IGNORECASE,
+)
 _HEREDOC = re.compile(r"<<<[ \t]*(['\"]?)(\w+)\1[ \t]*\r?\n")
 
 
@@ -131,10 +138,24 @@ def _python(t: str, c: bytearray) -> None:
             i += 1
 
 
+def _mensajes(t: str, c: bytearray) -> None:
+    for patron in (_RAISE, _RETURN):
+        for m in patron.finditer(t):
+            i = j = m.end()
+            if c[m.start()] != CODIGO or c[i] != CADENA:
+                continue
+            while j < len(t) and c[j] == CADENA:
+                j += 1
+            frase = re.search(r"\S\s+\S", t[i:j]) and re.match(r"\s*;", t[j:])
+            if patron is _RAISE or frase:
+                _marcar(c, i, j, COMENTARIO)
+
+
 def clasificar(texto: str, lenguaje: str) -> bytearray:
     c = bytearray(len(texto))
     if lenguaje == "sql":
         _sql(texto, c, 0, len(texto))
+        _mensajes(texto, c)
     elif lenguaje == "php":
         _php(texto, c)
     elif lenguaje == "python":

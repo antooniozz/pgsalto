@@ -16,11 +16,12 @@ cambios:
         salvo: '--no-data-checksums|--data-checksums|\s-k\b'
   - id: PG18-ZONAS-ABREVIADAS
     titulo: Cambia la prioridad de las abreviaturas de zona horaria
-    cambio: Primero se miran las de la zona horaria de la sesión y después timezone_abbreviations.
+    cambio: Primero se miran las de la zona horaria de la sesión y después timezone_abbreviations. Por ejemplo, con la sesión en Asia/Kolkata, IST pasa de Israel a India.
     arreglo: Usa nombres completos, como Europe/Madrid.
     gravedad: baja
     detectar:
-      - patron: "\\bAT\\s+TIME\\s+ZONE\\s+'(?-i:(?!UTC|GMT)[A-Z]{3,5})'"
+      - patron: "'(?:[^'\\n]*\\s)?(?-i:AMT|AST|BDT|BST|CDT|CST|HST|IST|KDT|KST|MSK|MST|NDT|NPT|NST|NZST|PDT|PST|SAST|TMT|WAST)'"
+        requiere: '\btimestamptz\b|\btimetz\b|\bTIME\s+ZONE\b|\bto_timestamp\s*\(|\btimezone\s*\('
       - parametro: [timezone_abbreviations]
   - id: PG18-MD5
     titulo: Las contraseñas MD5 quedan obsoletas
@@ -71,35 +72,85 @@ cambios:
     cambio: Antes usaban el rol activo al ejecutarse, por ejemplo al hacer COMMIT. Importa si el rol cambia dentro de la transacción.
     arreglo: Revisa permisos y current_user en el trigger. Con SECURITY DEFINER no depende del rol de la sesión.
     gravedad: media
+    condicion_bd:
+      motivo: No hay triggers aplazables.
+      consulta: select exists (select 1 from pg_trigger where not tgisinternal and tgdeferrable)
+    excluir_bd:
+      consulta: |
+        with aplazable as (
+          select lower(c.relname) as tabla, t.tgtype::int as tipo
+          from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and t.tgdeferrable),
+        propia as (
+          select p.oid, lower(p.proname) as nombre, p.prokind,
+                 format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) as firma,
+                 lower(substring(p.prosrc from '(?i)\mset\s+(?:local\s+|session\s+)?role\M(.*)')) as resto
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.oid >= 16384)
+        select case prokind when 'p' then 'procedimiento ' else 'función ' end || firma
+        from propia f
+        where resto is not null and resto !~ '\m(execute|perform|call|merge|copy)\M'
+          and not exists (select 1 from propia o where o.oid <> f.oid and strpos(f.resto, o.nombre || '(') > 0)
+          and not exists (
+            select 1 from aplazable a
+            where strpos(f.resto, a.tabla) > 0
+              and (a.tipo & 4 > 0 and f.resto ~ '\minsert\M' or a.tipo & 8 > 0 and f.resto ~ '\mdelete\M'
+                   or a.tipo & 16 > 0 and f.resto ~ '\mupdate\M'))
     detectar:
       - consulta: |
-          select 'trigger ' || t.tgname || ' en ' || t.tgrelid::regclass::text, 'aplazable: puede ejecutarse en el COMMIT'
-          from pg_trigger t where not t.tgisinternal and t.tgdeferrable
+          select distinct 'función ' || format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)),
+                 'la ejecuta el trigger ' || t.tgname || ' en ' || t.tgrelid::regclass::text || ', que es aplazable'
+          from pg_trigger t join pg_proc p on p.oid = t.tgfoid join pg_namespace n on n.oid = p.pronamespace
+          where not t.tgisinternal and t.tgdeferrable and not p.prosecdef
       - patron: '\bSET\s+LOCAL\s+ROLE\b|(?<!\w)SET\s+ROLE\b'
   - id: PG18-FK-RESTRICT-SQLSTATE
     titulo: Las claves RESTRICT dan el error 23001 en lugar de 23503
-    cambio: Solo afecta a claves foráneas con ON DELETE o ON UPDATE RESTRICT. Con NO ACTION, el valor por defecto, sigue siendo 23503.
+    cambio: Solo afecta a claves foráneas con ON DELETE o ON UPDATE RESTRICT. Con NO ACTION, el valor por defecto, sigue siendo 23503. También cambia el mensaje, que pasa a ser «violates RESTRICT setting of foreign key constraint».
     arreglo: Contempla los dos códigos. En PL/pgSQL, WHEN foreign_key_violation OR restrict_violation THEN.
     gravedad: alta
     confianza: probable
     condicion_bd:
       motivo: No hay claves foráneas con RESTRICT.
       consulta: select exists (select 1 from pg_constraint where contype = 'f' and 'r' in (confdeltype, confupdtype))
+    excluir_bd:
+      consulta: |
+        with recursive afectada(oid) as (
+          select confrelid from pg_constraint where contype = 'f' and 'r' in (confdeltype, confupdtype)
+          union
+          select k.confrelid from pg_constraint k join afectada a on a.oid = k.conrelid
+          where k.contype = 'f' and 'c' in (k.confdeltype, k.confupdtype)),
+        propia as (
+          select p.oid, lower(p.proname) as nombre, p.prokind, lower(p.prosrc) as cuerpo,
+                 format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) as firma
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.oid >= 16384)
+        select case prokind when 'p' then 'procedimiento ' else 'función ' end || firma
+        from propia f
+        where cuerpo ~ '23503|foreign_key_violation|violates\s+foreign\s+key' and cuerpo !~ '\m(execute|perform|call)\M'
+          and not exists (select 1 from propia o where o.oid <> f.oid and strpos(f.cuerpo, o.nombre || '(') > 0)
+          and (cuerpo !~ '\m(delete|update|merge|truncate)\M' or not exists (
+            select 1 from afectada a join pg_class c on c.oid = a.oid where strpos(f.cuerpo, lower(c.relname)) > 0))
     detectar:
-      - patron: '\b23503\b|\bforeign_key_violation\b'
-        salvo: '\b23001\b|\brestrict_violation\b'
+      - patron: '\b23503\b|\bforeign_key_violation\b|\bviolates\s+foreign\s+key\s+constraint\b'
+        salvo: '\b23001\b|\brestrict_violation\b|\bviolates\s+RESTRICT\b'
       - patron: '\bForeignKeyViolation\b|\bFOREIGN_KEY_VIOLATION\b|(===?|\bcase)\s*23503\b'
         en: [app]
         zona: codigo
         salvo: '\b23001\b|RestrictViolation|RESTRICT_VIOLATION'
   - id: PG18-GRANT-RULE
     titulo: Desaparece el privilegio RULE
-    cambio: GRANT RULE y REVOKE RULE no hacían nada y ahora dan error.
-    arreglo: Borra esas sentencias.
+    cambio: GRANT RULE y REVOKE RULE no hacían nada y ahora dan error. También has_table_privilege(..., 'RULE').
+    arreglo: Borra esas sentencias y quita RULE de las listas de permisos.
     gravedad: alta
     confianza: segura
     detectar:
       - patron: '\b(GRANT|REVOKE)\b(\s+GRANT\s+OPTION\s+FOR)?[\w\s,]*\bRULE\b[\w\s,]*\bON\b'
+        en: [sql]
+        zona: codigo
+      - patron: '\b(GRANT|REVOKE)\b(\s+GRANT\s+OPTION\s+FOR)?[\w\s,]*\bRULE\b[\w\s,]*\bON\b'
+        en: [sql]
+        requiere: '\bEXECUTE\b|\bdblink\w*\s*\('
+      - patron: '\b(GRANT|REVOKE)\b(\s+GRANT\s+OPTION\s+FOR)?[\w\s,]*\bRULE\b[\w\s,]*\bON\b'
+        en: [app]
+      - patron: "\\b(?:GRANT|REVOKE)\\s+%[^;]{0,200}?'rule'|\\bhas_\\w+_privilege\\s*\\([^;]{0,200}?'rule\\b"
+      - patron: "\\b(?:select|insert|update|delete|truncate|references)(?:'\\s*,\\s*'|\"\\s*,\\s*\"|,)rule['\",}]|['\"{,]rule(?:'\\s*,\\s*'|\"\\s*,\\s*\"|,)(?:select|insert|update|delete|truncate|references)\\b"
   - id: PG18-MEMORY-CONTEXTS-PARENT
     titulo: pg_backend_memory_contexts pierde la columna parent
     cambio: La sustituye path.
@@ -108,7 +159,7 @@ cambios:
     confianza: probable
     detectar:
       - patron: '\bparent\b'
-        requiere: '\bpg_backend_memory_contexts\b'
+        requiere: "(?:\\b(?:FROM|JOIN)\\s+|,\\s*|['\"])(?:\"?pg_catalog\"?\\s*\\.\\s*)?\"?pg_backend_memory_contexts\\b"
   - id: PG18-MEMORY-CONTEXTS-LEVEL
     titulo: Los niveles de pg_backend_memory_contexts empiezan en 1
     cambio: Antes empezaban en 0.
@@ -140,7 +191,7 @@ cambios:
     extra: true
     detectar:
       - patron: '\bop_bytes\b'
-        requiere: '\bpg_stat_io\b'
+        requiere: "(?:\\b(?:FROM|JOIN)\\s+|,\\s*|['\"])(?:\"?pg_catalog\"?\\s*\\.\\s*)?\"?pg_stat_io\\b"
   - id: PG18-STAT-WAL
     titulo: pg_stat_wal pierde los datos de escritura y sincronización
     cambio: Desaparecen wal_write, wal_sync, wal_write_time y wal_sync_time.
@@ -149,8 +200,8 @@ cambios:
     confianza: probable
     extra: true
     detectar:
-      - patron: '\bwal_(write|sync)(_time)?\b'
-        requiere: '\bpg_stat_wal\b'
+      - patron: "\\bwal_(write|sync)(_time)?\\b|'wal_'\\s*\\|\\||\\bwal_%[Is]"
+        requiere: "(?:\\b(?:FROM|JOIN)\\s+|,\\s*|['\"])(?:\"?pg_catalog\"?\\s*\\.\\s*)?\"?pg_stat_wal\\b"
   - id: PG18-ATTCACHEOFF
     titulo: pg_attribute pierde attcacheoff
     cambio: La columna deja de existir.
@@ -160,3 +211,233 @@ cambios:
     extra: true
     detectar:
       - patron: '\battcacheoff\b'
+        requiere: '\bpg_attribute\b'
+  - id: PG18-FUNCION-TAPADA
+    titulo: Una función propia se llama igual que una nueva de PostgreSQL 18
+    cambio: Las llamadas sin esquema usan la nueva, porque pg_catalog se mira antes. Pasa con array_sort, array_reverse, casefold, uuidv7, uuidv4, crc32, crc32c, gamma, lgamma, reverse(bytea) y max o min de bytea y record.
+    arreglo: Escribe el esquema en cada llamada, o cambia el nombre de tu función. Revisa también las consultas de la aplicación.
+    gravedad: alta
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          with nueva(nombre, args) as (values
+            ('array_reverse', '{anyarray}'::text[]), ('array_sort', '{anyarray}'), ('array_sort', '{anyarray,boolean}'),
+            ('array_sort', '{anyarray,boolean,boolean}'), ('casefold', '{text}'), ('crc32', '{bytea}'),
+            ('crc32c', '{bytea}'), ('gamma', '{double precision}'), ('lgamma', '{double precision}'),
+            ('reverse', '{bytea}'), ('uuidv4', '{}'), ('uuidv7', '{}'), ('uuidv7', '{interval}'),
+            ('max', '{bytea}'), ('min', '{bytea}'), ('max', '{record}'), ('min', '{record}'),
+            ('pg_get_acl', '{oid,oid,integer}')),
+          propia as (
+            select distinct p.oid, p.proname as nombre, format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) as firma
+            from pg_proc p join nueva v on v.nombre = p.proname join pg_namespace n on n.oid = p.pronamespace
+            where p.oid >= 16384 and n.nspname <> 'pg_catalog'
+              and cardinality(v.args) between p.pronargs - p.pronargdefaults and p.pronargs
+              and v.args = array(select format_type(u.t, null) from unnest(p.proargtypes::oid[]) with ordinality u(t, o)
+                                 where u.o <= cardinality(v.args) order by u.o))
+          select 'función ' || firma, 'igual que la nueva pg_catalog.' || nombre from propia
+          union
+          select case q.prokind when 'p' then 'procedimiento ' else 'función ' end
+                 || format('%I.%I(%s)', n.nspname, q.proname, pg_get_function_identity_arguments(q.oid)),
+                 'llama sin esquema a ' || p.nombre || ': en la 18 será la de pg_catalog, no ' || p.firma
+          from propia p join pg_proc q on q.oid <> p.oid join pg_namespace n on n.oid = q.pronamespace
+          join pg_language l on l.oid = q.prolang
+          where q.oid >= 16384 and l.lanname not in ('c', 'internal')
+            and not exists (select 1 from pg_depend e where e.objid = q.oid and e.deptype = 'e')
+            and regexp_replace(regexp_replace(q.prosrc, '--[^\n]*', '', 'g'), '/\*.*?\*/', '', 'g')
+                ~* ('(^|[^\w.$"])"?' || p.nombre || '"?\s*\(')
+  - id: PG18-FUNCION-PARECIDA
+    titulo: Una función propia se llama como una nueva de PostgreSQL 18, con otros tipos
+    cambio: Si los argumentos no son exactamente del tipo de tu función, una llamada sin esquema puede pasar a usar la nueva. Por ejemplo, gamma(5) elige gamma(double precision) antes que tu gamma(numeric).
+    arreglo: Escribe el esquema en cada llamada, o convierte los argumentos al tipo exacto.
+    gravedad: baja
+    extra: true
+    detectar:
+      - consulta: |
+          with nueva(nombre, args) as (values
+            ('casefold', '{text}'::text[]), ('crc32', '{bytea}'), ('crc32c', '{bytea}'),
+            ('gamma', '{double precision}'), ('lgamma', '{double precision}'), ('uuidv7', '{interval}')),
+          propia as (
+            select distinct p.oid, p.proname as nombre, format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) as firma
+            from pg_proc p join nueva v on v.nombre = p.proname join pg_namespace n on n.oid = p.pronamespace
+            join pg_type suyo on suyo.oid = p.proargtypes[0] join pg_type nuevo on nuevo.oid = v.args[1]::regtype
+            where p.oid >= 16384 and n.nspname <> 'pg_catalog' and p.pronargs = 1
+              and suyo.oid <> nuevo.oid and suyo.typcategory = nuevo.typcategory)
+          select 'función ' || firma, 'parecida a la nueva pg_catalog.' || nombre from propia
+          union
+          select case q.prokind when 'p' then 'procedimiento ' else 'función ' end
+                 || format('%I.%I(%s)', n.nspname, q.proname, pg_get_function_identity_arguments(q.oid)),
+                 'llama sin esquema a ' || p.nombre || ': según el tipo, en la 18 puede ser la de pg_catalog y no ' || p.firma
+          from propia p join pg_proc q on q.oid <> p.oid join pg_namespace n on n.oid = q.pronamespace
+          join pg_language l on l.oid = q.prolang
+          where q.oid >= 16384 and l.lanname not in ('c', 'internal')
+            and not exists (select 1 from pg_depend e where e.objid = q.oid and e.deptype = 'e')
+            and regexp_replace(regexp_replace(q.prosrc, '--[^\n]*', '', 'g'), '/\*.*?\*/', '', 'g')
+                ~* ('(^|[^\w.$"])"?' || p.nombre || '"?\s*\(')
+  - id: PG18-NOT-NULL-CATALOGO
+    titulo: Las restricciones NOT NULL aparecen en pg_constraint
+    cambio: Se guardan con contype = 'n' y nombre propio. Quien recorre pg_constraint sin filtrar contype encuentra más filas, y si las borra quita también los NOT NULL. information_schema deja de inventar nombres como 2200_16385_1_not_null, y una tabla hija ya no puede quitar el NOT NULL de su madre.
+    arreglo: Filtra por contype, por ejemplo contype IN ('p', 'u', 'f', 'c').
+    gravedad: media
+    extra: true
+    detectar:
+      - patron: "(?:\\b(?:FROM|JOIN)\\s+|,\\s*)(?:\"?pg_catalog\"?\\s*\\.\\s*)?\"?pg_constraint\\b"
+        salvo: "\\bcontype\\s*(?:::\\s*\\w+\\s*)?(?:=|IN\\b)|'\\w'\\s*=\\s*(?:\\w+\\.)?contype\\b|'n'|\\bconname\\s*(?:::\\s*\\w+\\s*)?(?:=|IN\\b|I?LIKE\\b|~)|\\b(?:conindid|confrelid|confkey)\\b"
+      - patron: '_not_null\b'
+        requiere: '\b(?:table_constraints|check_constraints|constraint_column_usage)\b'
+      - patron: '\bDROP\s+NOT\s+NULL\b'
+        requiere: '\bINHERITS\s*\('
+  - id: PG18-NOT-NULL-HEREDADO
+    titulo: Una tabla hija admite nulos en una columna NOT NULL de su madre
+    cambio: Desde la 18 la restricción se hereda siempre. pg_upgrade se niega a actualizar.
+    arreglo: Rellena los nulos y ejecuta ALTER TABLE hija ALTER COLUMN columna SET NOT NULL antes de subir.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          select 'tabla ' || format('%I.%I', n.nspname, c.relname),
+                 'la columna ' || h.attname || ' admite nulos y en ' || i.inhparent::regclass::text || ' es NOT NULL'
+          from pg_inherits i
+          join pg_attribute m on m.attrelid = i.inhparent and m.attnum > 0 and m.attnotnull and not m.attisdropped
+          join pg_attribute h on h.attrelid = i.inhrelid and h.attname = m.attname and not h.attisdropped and not h.attnotnull
+          join pg_class c on c.oid = i.inhrelid join pg_namespace n on n.oid = c.relnamespace
+          where c.relkind in ('r', 'p', 'f')
+  - id: PG18-FK-COLACION
+    titulo: Las claves foráneas no pueden mezclar colaciones no deterministas
+    cambio: Si una de las dos columnas usa una colación no determinista, la otra debe usar la misma. La clave no se puede recrear y pg_upgrade falla.
+    arreglo: Pon la misma colación en las dos columnas, o quita la clave antes de subir.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          select distinct 'restricción ' || format('%I en %I.%I', k.conname, n.nspname, c.relname),
+                 'la colación de ' || h.attname || ' no es la de ' || k.confrelid::regclass::text || '.' || m.attname
+          from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace
+          cross join lateral unnest(k.conkey, k.confkey) u(suya, madre)
+          join pg_attribute h on h.attrelid = k.conrelid and h.attnum = u.suya
+          join pg_attribute m on m.attrelid = k.confrelid and m.attnum = u.madre
+          join pg_collation ch on ch.oid = h.attcollation join pg_collation cm on cm.oid = m.attcollation
+          where k.contype = 'f' and ch.oid <> cm.oid and not (ch.collisdeterministic and cm.collisdeterministic)
+  - id: PG18-RETURNING-NEW-OLD
+    titulo: RETURNING admite old y new, y en un trigger pueden ser ambiguos
+    cambio: En UPDATE ... RETURNING new.columna, new era el registro del trigger. Ahora también es la fila modificada, y si la tabla tiene esa columna la sentencia falla por ambigua.
+    arreglo: Guarda antes NEW.columna en una variable, o cambia los alias con RETURNING WITH (OLD AS o, NEW AS n).
+    gravedad: alta
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          select distinct 'función ' || format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)),
+                 'RETURNING ' || r[1] || '.' || r[2] || ': ' || s[1] || ' también tiene esa columna'
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          cross join lateral regexp_matches(
+            regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '/\*.*?\*/', '', 'g'),
+            '\m(?:update|insert\s+into|delete\s+from|merge\s+into)\s+(?:only\s+)?([\w."]+)[^;]*\mreturning\M([^;]*)', 'gi') s
+          cross join lateral regexp_matches(s[2], '\m(new|old)\.("[^"]+"|\w+)', 'gi') r
+          where p.oid >= 16384 and p.prorettype = 'trigger'::regtype and exists (
+            select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid
+            where a.attnum > 0 and not a.attisdropped and c.relkind in ('r', 'p', 'v', 'f')
+              and a.attname = case when r[2] like '"%' then trim(r[2], '"') else lower(r[2]) end
+              and lower(c.relname) = lower(trim(regexp_replace(s[1], '^.*\.', ''), '"')))
+  - id: PG18-CATALOGO-ASTERISCO
+    titulo: Cambian las columnas de varias vistas del sistema
+    cambio: Copiar SELECT * a una tabla o a un RETURNS TABLE falla si la lista de columnas ya no coincide. Pasa con pg_stat_wal, pg_stat_io, pg_stat_database, pg_stat_all_tables, pg_stat_checkpointer, pg_stat_subscription_stats, pg_replication_slots, pg_backend_memory_contexts, pg_class, pg_attribute y pg_constraint, entre otras.
+    arreglo: Escribe los nombres de las columnas.
+    gravedad: alta
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: "(?:\\bRETURN\\s+QUERY\\s+|\\bINSERT\\s+INTO\\s+[\\w.\"$%]+\\s*(?:\\([^()]*\\)\\s*)?|\\bRETURNS\\s+TABLE\\b[^;]*?\\$\\w*\\$\\s*)SELECT\\s+(?:[^;*]{0,200}?[\\s,])?\\*\\s+FROM\\s+(?:\"?pg_catalog\"?\\s*\\.\\s*)?\"?(?:pg_stat_wal|pg_stat_io|pg_stat_database|pg_stat_(?:all|sys|user)_tables|pg_stat_checkpointer|pg_stat_subscription_stats|pg_stat_progress_(?:analyze|vacuum)|pg_replication_slots|pg_backend_memory_contexts|pg_class|pg_attribute|pg_constraint|pg_publication)\\b"
+        salvo: '\bSETOF\s+(?:pg_catalog\.)?pg_'
+  - id: PG18-TIMEZONE-ABBREVS
+    titulo: Desaparece la función pg_timezone_abbrevs()
+    cambio: La vista pg_timezone_abbrevs se mantiene.
+    arreglo: Quita los paréntesis y usa la vista.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\bpg_timezone_abbrevs\s*\('
+  - id: PG18-STRIP-NULLS-FIRMA
+    titulo: json_strip_nulls y jsonb_strip_nulls tienen un argumento más
+    cambio: Las llamadas normales no cambian. La firma con un solo tipo, como jsonb_strip_nulls(jsonb), ya no existe para regprocedure, GRANT o ALTER FUNCTION.
+    arreglo: Usa la firma jsonb_strip_nulls(jsonb, boolean), o busca la función por su nombre.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: "(?:'|\\bFUNCTION\\s+)(?:pg_catalog\\.)?jsonb?_strip_nulls\\s*\\(\\s*jsonb?\\s*\\)"
+  - id: PG18-EXPLAIN-FILAS
+    titulo: EXPLAIN ANALYZE muestra las filas reales con decimales
+    cambio: Pasa de rows=1 a rows=1.00, y de 1 a 1.00 en "Actual Rows". Fallan las conversiones a entero y las expresiones regulares que esperan solo cifras.
+    arreglo: Convierte a numeric y admite decimales en la expresión regular.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: "\\bActual\\s+Rows\\b['\"\\s)]*::\\s*(?:big|small)?int(?:eger|[248])?\\b"
+      - patron: '\brows=\((?:\?:)?(?:\\+d|\[0-9|\[\\+d)'
+        requiere: '\bANALYZE\b|\bactual\b|\bloops\b'
+  - id: PG18-EXPLAIN-BUFFERS
+    titulo: EXPLAIN ANALYZE incluye BUFFERS por defecto
+    cambio: Aparecen líneas Buffers en el resultado. Solo importa si un programa lee ese texto.
+    arreglo: Añade BUFFERS OFF si necesitas la salida de antes.
+    gravedad: baja
+    extra: true
+    detectar:
+      - patron: '\bEXPLAIN\s*\((?![^)]*\bBUFFERS\b)[^)]*\bANALYZE\b|\bEXPLAIN\s+ANALYZE\b'
+        en: [sql]
+        requiere: '\bEXECUTE\b|\bLOOP\b'
+      - patron: '\bEXPLAIN\s*\((?![^)]*\bBUFFERS\b)[^)]*\bANALYZE\b|\bEXPLAIN\s+ANALYZE\b'
+        en: [app]
+  - id: PG18-XPATH-ERROR
+    titulo: Una expresión XPath no válida da el error 10608 y no XX000
+    cambio: Un manejador de internal_error deja de capturarla.
+    arreglo: Captura SQLSTATE '10608', o usa WHEN OTHERS.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: "\\binternal_error\\b|'XX000'"
+        requiere: '\b(?:xpath|xpath_exists|xmltable|xmlexists)\s*\('
+        salvo: '\b10608\b|\binvalid_argument_for_xquery\b'
+  - id: PG18-TRIMESTRE-INTERVALO
+    titulo: EXTRACT(QUARTER) cambia con intervalos negativos
+    cambio: Un intervalo de -4 meses daba 0 y ahora da -2. Con fechas no cambia nada.
+    arreglo: Revisa los cálculos de trimestres sobre intervalos que puedan ser negativos.
+    gravedad: baja
+    extra: true
+    detectar:
+      - patron: "\\bextract\\s*\\(\\s*quarter\\s+from\\b|\\bdate_part\\s*\\(\\s*'quarter'"
+        requiere: '\binterval\b'
+  - id: PG18-YA-NO-FALLA
+    titulo: Operaciones que daban error ahora funcionan
+    cambio: Convertir un null de jsonb a número o booleano devuelve NULL, LIKE admite colaciones no deterministas y EXTRACT(WEEK) admite intervalos. Importa si el código contaba con capturar ese error.
+    arreglo: Comprueba el caso de forma explícita y quita el manejador.
+    gravedad: baja
+    extra: true
+    detectar:
+      - patron: "->\\s*(?:'[^']*'|\\w+)\\s*\\)\\s*::\\s*(?:(?:big|small)?int(?:eger|[248])?|numeric|decimal|real|float[48]?|double\\s+precision|bool(?:ean)?)\\b"
+        requiere: '\binvalid_parameter_value\b|\b22023\b'
+      - patron: '\bLIKE\b|\bextract\s*\(\s*week\s+from\b'
+        requiere: '\bfeature_not_supported\b|\b0A000\b'
+  - id: PG18-IO-CONCURRENCY
+    titulo: Suben effective_io_concurrency y maintenance_io_concurrency
+    cambio: Pasan a valer 16 por defecto. Antes eran 1 y 10.
+    arreglo: Revisa el código que decide según ese valor.
+    gravedad: baja
+    extra: true
+    detectar:
+      - patron: "\\b(?:current_setting\\s*\\(\\s*'|SHOW\\s+)(?:effective|maintenance)_io_concurrency\\b"
+  - id: PG18-LEMATIZADOR
+    titulo: Cambian las raíces de la búsqueda de texto en inglés, alemán, rumano y sueco
+    cambio: Snowball se actualiza y algunas palabras dan otra raíz. Por ejemplo, added pasa de ad a add. Los tsvector guardados y los índices conservan la antigua. Las notas oficiales no lo dicen.
+    arreglo: Después de subir, reindexa los índices de texto y vuelve a calcular los tsvector guardados en esos idiomas.
+    gravedad: baja
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: "'(?:pg_catalog\\.)?(?:english|german|romanian|swedish)'"
+        requiere: 'tsvector|tsquery|\bregconfig\b|\bts_headline\b'

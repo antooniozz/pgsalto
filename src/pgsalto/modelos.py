@@ -43,6 +43,7 @@ class Regla:
     consultas: tuple[Consulta, ...] = ()
     condicion: Consulta | None = None
     condicion_motivo: str = ""
+    excluir: Consulta | None = None  # lugares de la base donde los patrones no aplican
 
     @property
     def automatica(self) -> bool:

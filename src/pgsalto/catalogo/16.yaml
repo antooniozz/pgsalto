@@ -3,15 +3,18 @@ fuente: https://www.postgresql.org/docs/16/release-16.html
 cambios:
   - id: PG16-CURSOR-NOMBRE
     titulo: El nombre de un cursor PL/pgSQL ya no coincide con el de su variable
-    cambio: El valor se asigna al hacer OPEN y es un nombre generado. Falla el código que hace FETCH desde fuera usando el nombre de la variable.
+    cambio: El valor se asigna al hacer OPEN y es un nombre generado. Falla el código que hace FETCH desde fuera, o con EXECUTE, usando el nombre de la variable.
     arreglo: "Asigna el nombre antes de abrir el cursor, por ejemplo: mi_cursor := 'mi_cursor'; OPEN mi_cursor;"
     gravedad: alta
     confianza: probable
     detectar:
-      - patron: '\b\w+\s+((NO\s+)?SCROLL\s+)?CURSOR\s*(\([^)]*\)\s*)?(FOR|IS)\b'
+      - patron: '\b(\w+)\s+((NO\s+)?SCROLL\s+)?CURSOR\s*(\([^)]*\)\s*)?(FOR|IS)\b(?!(?:(?!\$\w*\$)[\s\S])*?\b\1\s*:=)'
         en: [sql]
         zona: codigo
         requiere: '\bRETURNS\s+(SETOF\s+)?refcursor\b|\bOUT\s+\w+\s+refcursor\b'
+      - patron: "\\b(\\w+)\\s+((NO\\s+)?SCROLL\\s+)?CURSOR\\s*(\\([^)]*\\)\\s*)?(FOR|IS)\\b(?!(?:(?!\\$\\w*\\$)[\\s\\S])*?\\b\\1\\s*:=)(?=(?:(?!\\$\\w*\\$)[\\s\\S])*?(?:'\\s*(?:FETCH|MOVE|CLOSE)\\b[^';]*\\b\\1\\b|\\b\\1\\s*::\\s*(?:text|varchar|name)\\b|\\bCAST\\s*\\(\\s*\\1\\s+AS\\b))"
+        en: [sql]
+        zona: todo
   - id: PG16-NULLS-NOT-DISTINCT-PK
     titulo: Una clave primaria no puede usar un índice NULLS NOT DISTINCT
     cambio: Se rechaza al crear la clave.
@@ -89,13 +92,16 @@ cambios:
       - parametro: [promote_trigger_file]
   - id: PG16-LC-COLLATE
     titulo: Desaparecen las variables lc_collate y lc_ctype
-    cambio: Eran de solo lectura. SHOW lc_collate y current_setting('lc_collate') dan error.
+    cambio: Eran de solo lectura. SHOW lc_collate y current_setting('lc_collate') dan error, y current_setting('lc_collate', true) devuelve NULL.
     arreglo: Lee datcollate y datctype en pg_database.
     gravedad: alta
     confianza: segura
     detectar:
-      - patron: "\\bSHOW\\s+(lc_collate|lc_ctype)\\b|\\bcurrent_setting\\s*\\(\\s*'(lc_collate|lc_ctype)'"
+      - patron: "\\bSHOW\\s+(lc_collate|lc_ctype)\\b|\\bcurrent_setting\\s*\\(\\s*'(lc_collate|lc_ctype)'(?!\\s*,\\s*true\\b)"
         en: [sql, app, shell]
+      - patron: "\\bcurrent_setting\\s*\\(\\s*'(lc_collate|lc_ctype)'\\s*,\\s*true\\b"
+        en: [sql, app, shell]
+        salvo: '\b(datcollate|datctype)\b'
   - id: PG16-HERENCIA-GRANT
     titulo: La herencia de permisos se fija al hacer GRANT
     cambio: Cambiar después INHERIT o NOINHERIT en un rol ya no afecta a sus pertenencias anteriores.
@@ -125,3 +131,91 @@ cambios:
     detectar:
       - patron: '(?<![\w.])(?:\S*/)?postmaster\s+-'
         en: [shell]
+  - id: PG16-SYSTEM-USER
+    titulo: system_user pasa a ser una palabra reservada
+    cambio: Sin comillas ya no es una columna, sino la función SYSTEM_USER. Un SELECT devuelve otro dato sin avisar, y un INSERT o un CREATE TABLE que la nombre da error de sintaxis.
+    arreglo: Escribe la columna entre comillas ("system_user") o con el alias de su tabla delante.
+    gravedad: alta
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '(?<![\w."$@:])(?<!\bAS\s)system_user\b(?!["(])'
+        en: [sql]
+        zona: codigo
+      - patron: '\b(?:SELECT|INSERT\s+INTO|UPDATE|WHERE)\s[^;]*?(?<![\w."$@:''])(?<!\bAS\s)system_user\b(?!["''(])'
+        en: [app]
+  - id: PG16-FUNCIONES-SQLJSON
+    titulo: json_array() y json_arrayagg() pasan a ser sintaxis SQL/JSON
+    cambio: Sin esquema, json_array(), json_arrayagg() y json_objectagg() ya no llaman a una función propia con ese nombre.
+    arreglo: Escribe el esquema en cada llamada o cambia el nombre de la función propia.
+    gravedad: alta
+    confianza: probable
+    extra: true
+    condicion_bd:
+      consulta: select exists (select 1 from pg_proc where oid >= 16384 and proname in ('json_array', 'json_arrayagg', 'json_objectagg'))
+      motivo: No hay funciones propias con esos nombres.
+    detectar:
+      - patron: '(?<![\w."$>:])json_(array|arrayagg|objectagg)\s*\('
+  - id: PG16-ENTEROS-TEXTO
+    titulo: Un texto como 0x1F o 1_000 pasa a ser un número válido
+    cambio: Al convertir texto a entero o a numeric se admiten hexadecimales, octales, binarios y guiones bajos. Una validación que prueba la conversión y captura el error acepta más textos que antes.
+    arreglo: "Si es una validación, comprueba el formato con una expresión regular: texto ~ '^[+-]?[0-9]+$'."
+    gravedad: baja
+    extra: true
+    detectar:
+      - patron: "\\binvalid_text_representation\\b|'22P02'"
+        en: [sql]
+        zona: todo
+        requiere: '(::\s*|\bAS\s+)(int|integer|int[248]|bigint|smallint|numeric|decimal)\b'
+  - id: PG16-FUNCIONES-TAPADAS
+    titulo: Funciones propias tapadas por otras nuevas de PostgreSQL 16
+    cambio: Aparecen any_value(), array_sample(), array_shuffle(), date_add(), date_subtract() y random_normal(), entre otras. Si una función propia tiene el mismo nombre y los mismos argumentos, las llamadas sin esquema pasan a usar la del sistema.
+    arreglo: Escribe el esquema en cada llamada o cambia el nombre de la función propia.
+    gravedad: media
+    confianza: probable
+    extra: true
+    detectar:
+      - consulta: |
+          with nuevas(nombre, args) as (values
+            ('any_value', 'anyelement'), ('array_sample', 'anyarray,integer'), ('array_shuffle', 'anyarray'),
+            ('date_add', 'timestamp with time zone,interval'), ('date_add', 'timestamp with time zone,interval,text'),
+            ('date_subtract', 'timestamp with time zone,interval'), ('date_subtract', 'timestamp with time zone,interval,text'),
+            ('erf', 'double precision'), ('erfc', 'double precision'),
+            ('generate_series', 'timestamp with time zone,timestamp with time zone,interval,text'),
+            ('json_agg_strict', 'anyelement'), ('jsonb_agg_strict', 'anyelement'),
+            ('random_normal', 'double precision,double precision'), ('random_normal', 'double precision'), ('random_normal', '')
+          ), propias as (
+            select p.oid, p.proname, regexp_replace(p.proname, '(\W)', '\\\1', 'g') as patron
+            from pg_proc p join nuevas n on n.nombre = p.proname
+            cross join generate_series(p.pronargs::int - p.pronargdefaults, p.pronargs::int) k
+            where p.oid >= 16384 and p.pronamespace <> 'pg_catalog'::regnamespace
+              and array_to_string((p.proargtypes::oid[])[0:k - 1]::regtype[], ',') = n.args
+          )
+          select distinct 'función ' || oid::regprocedure::text, 'mismo nombre y argumentos que la nueva función del sistema'
+          from propias where not exists (select 1 from pg_depend e where e.objid = propias.oid and e.deptype = 'e')
+          union
+          select 'función ' || f.oid::regprocedure::text, 'llama a ' || p.proname || '() sin esquema'
+          from propias p join pg_proc f on f.oid >= 16384 and f.oid <> p.oid
+            and case when strpos(lower(f.prosrc), lower(p.proname)) > 0 then f.prosrc ~* ('(?<![\w."])' || p.patron || '\s*\(') end
+  - id: PG16-ACLITEM
+    titulo: Columnas de tipo aclitem
+    cambio: Cambia el formato interno del tipo y pg_upgrade rechaza el clúster si alguna tabla lo guarda.
+    arreglo: Pasa la columna a text, o quítala antes de subir y créala después.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - consulta: |
+          with recursive tipos as (
+            select 'aclitem'::regtype::oid as oid
+            union
+            select x.oid from tipos t cross join lateral (
+              select y.oid from pg_type y where y.typelem = t.oid and y.typtype = 'b' or y.typbasetype = t.oid
+              union all select r.rngtypid from pg_range r where r.rngsubtype = t.oid
+              union all select c.reltype from pg_attribute a join pg_class c on c.oid = a.attrelid
+              where a.atttypid = t.oid and c.relkind = 'c' and a.attnum > 0 and not a.attisdropped) x
+          )
+          select 'columna ' || format('%I.%I.%I', n.nspname, c.relname, a.attname), 'tipo ' || format_type(a.atttypid, a.atttypmod)
+          from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+          where a.atttypid in (select oid from tipos) and c.relkind in ('r', 'm', 'i') and c.oid >= 16384
+            and a.attnum > 0 and not a.attisdropped and n.nspname !~ '^pg_(toast_)?temp'

@@ -50,6 +50,20 @@ where r.rulename <> '_RETURN' and {_PROPIOS.format(oid="c.oid")}
 order by 1
 """
 
+_DEPENDIENTES = """
+with recursive usa as (
+  select distinct r.ev_class as vista, d.refobjid as base from pg_rewrite r
+  join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = r.oid and d.refclassid = 'pg_class'::regclass
+  where r.rulename = '_RETURN' and d.refobjid <> r.ev_class
+), todas as (select vista, base from usa union select t.vista, u.base from todas t join usa u on u.vista = t.base),
+nombres as (
+  select c.oid, case c.relkind when 'm' then 'vista materializada ' else 'vista ' end
+         || format('%%I.%%I', n.nspname, c.relname) as lugar
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('v', 'm')
+)
+select v.lugar, b.lugar from todas t join nombres v on v.oid = t.vista join nombres b on b.oid = t.base order by 1, 2
+"""
+
 _LENGUAJES = {"sql": "sql", "plpgsql": "sql", "plv8": "js"}
 
 
@@ -81,6 +95,10 @@ class BaseDatos:
             for lugar, leng, texto in filas
             if texto
         ]
+
+    def vistas_dependientes(self) -> list[tuple[str, str]]:
+        """Pares (vista, vista de la que depende), también a través de otras."""
+        return self.con.execute(_DEPENDIENTES, {}).fetchall()
 
     def consultar(self, c: Consulta) -> list[tuple]:
         return self.con.execute(c.sql, c.params).fetchall()

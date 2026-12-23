@@ -46,7 +46,7 @@ def test_ejemplo_completo(bd):
 
 def test_todas_las_consultas_funcionan(bd):
     for reglas in para_salto(cargar(), bd.version, 19):
-        for c in (*reglas.consultas, *filter(None, [reglas.condicion])):
+        for c in (*reglas.consultas, *filter(None, [reglas.condicion, reglas.excluir])):
             if bd.version >= c.desde:
                 bd.consultar(c)
 
