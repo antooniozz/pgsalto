@@ -6,7 +6,7 @@ Sube de versión bases de prueba con `pg_upgrade` y compara lo que pasa de verda
 python laboratorio/banco.py --de 14 --a 19 --json salida.json
 ```
 
-Lee `vNN/bd.sql` y `vNN/casos.yaml`, con `NN` igual a `--de`. Para usar otra carpeta, añade `--laboratorio CARPETA`.
+Lee `vNN/bd.sql` y `vNN/casos.yaml`, con `NN` igual a `--de`. Para usar otra carpeta, añade `--laboratorio CARPETA`. En `laboratorio/examen` hay otras cuatro bases (13, 15, 16 y 17), escritas sin conocer las reglas para medir el acierto a ciegas.
 
 ## Qué hace
 

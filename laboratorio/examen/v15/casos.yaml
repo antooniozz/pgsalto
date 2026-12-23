@@ -1,0 +1,352 @@
+- id: "entorno"
+  objeto: "admin.entorno"
+  clase: "rompe"
+  desde: 16
+  ejecutar: "SELECT admin.entorno()"
+  bloquea_upgrade: false
+  motivo: "El parámetro lc_collate se eliminó en PostgreSQL 16."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: "registrar-acceso"
+  objeto: "admin.registrar_acceso"
+  clase: "rompe"
+  desde: 16
+  ejecutar: "SELECT admin.registrar_acceso('tvidal', 'siniestros')"
+  bloquea_upgrade: false
+  motivo: "system_user pasó a ser palabra reservada y no vale como columna sin comillas."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: "foto-tablas"
+  objeto: "admin.foto_tablas"
+  clase: "rompe"
+  desde: 16
+  ejecutar: "SELECT admin.foto_tablas()"
+  bloquea_upgrade: false
+  motivo: "pg_stat_user_tables gana columnas y el INSERT ... SELECT * no cabe en la tabla histórica."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: "cargar-telefonos"
+  objeto: "seg.cargar_telefonos"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT seg.cargar_telefonos()::text"
+  bloquea_upgrade: false
+  motivo: "CREATE INDEX usa ahora un search_path seguro y la función indexada llama a otra sin esquema."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "canal-cliente"
+  objeto: "seg.canal_cliente"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT seg.canal_cliente('11111111H')"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema a json_exists se interpreta como la expresión SQL/JSON estándar."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "extension-adminpack"
+  objeto: "pg_catalog.adminpack"
+  clase: "rompe"
+  desde: 17
+  ejecutar: null
+  bloquea_upgrade: true
+  motivo: "La extensión adminpack se eliminó en PostgreSQL 17."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "exportar-remesa"
+  objeto: "cont.exportar_remesa"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT cont.exportar_remesa('2022-03-01')"
+  bloquea_upgrade: false
+  motivo: "pg_file_write pertenecía a adminpack, extensión retirada."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "consultas-lentas"
+  objeto: "admin.v_consultas_lentas"
+  clase: "rompe"
+  desde: 17
+  ejecutar: null
+  bloquea_upgrade: true
+  motivo: "pg_stat_statements renombró blk_read_time y blk_write_time."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "baja-cliente"
+  objeto: "seg.baja_cliente"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT seg.baja_cliente('11111111H')"
+  bloquea_upgrade: false
+  motivo: "La clave ajena RESTRICT devuelve 23001 y la comparación con 23503 deja pasar el error."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "documentar"
+  objeto: "admin.documentar"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT admin.documentar('seg.poliza')"
+  bloquea_upgrade: false
+  motivo: "Aparecen restricciones NOT NULL en pg_constraint y el CASE sin ELSE falla."
+  fuente: "https://www.postgresql.org/docs/18/catalog-pg-constraint.html"
+- id: "escrituras-wal"
+  objeto: "admin.escrituras_wal"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT admin.escrituras_wal()::text"
+  bloquea_upgrade: false
+  motivo: "Las columnas wal_write y wal_sync se eliminaron de pg_stat_wal."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "importar-linea"
+  objeto: "cont.importar_linea"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT cont.importar_linea('0012|  Cuota d''alta ')"
+  bloquea_upgrade: false
+  motivo: "El parámetro escape_string_warning ya no existe."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "concepto-antiguo"
+  objeto: "cont.concepto_antiguo"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT cont.concepto_antiguo('Recibo' || chr(9) || '12')"
+  bloquea_upgrade: true
+  motivo: "standard_conforming_strings ya no puede desactivarse."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "ultimo-modulo"
+  objeto: "admin.ultimo_modulo"
+  clase: "cambia"
+  desde: 16
+  ejecutar: "SELECT admin.ultimo_modulo('rferrer')"
+  bloquea_upgrade: false
+  motivo: "system_user sin comillas ya no es la columna sino la función de identidad de sesión."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: "abrir-cartera"
+  objeto: "seg.abrir_cartera"
+  clase: "cambia"
+  desde: 16
+  ejecutar: "SELECT seg.abrir_cartera(1)::text"
+  bloquea_upgrade: false
+  motivo: "El cursor ligado recibe un nombre de portal generado."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: "es-entero"
+  objeto: "public.es_entero"
+  clase: "cambia"
+  desde: 16
+  ejecutar: "SELECT concat_ws(',', public.es_entero('12'), public.es_entero('1_000'), public.es_entero('0x1F'))"
+  bloquea_upgrade: false
+  motivo: "La conversión a entero acepta guiones bajos y notación hexadecimal."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: "dias-restantes"
+  objeto: "seg.dias_restantes"
+  clase: "cambia"
+  desde: 17
+  ejecutar: "SELECT seg.dias_restantes('VID-0003', '2022-06-01')"
+  bloquea_upgrade: false
+  motivo: "Restar a una fecha infinita ya no da error sino un intervalo infinito."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "puntos-cliente"
+  objeto: "seg.puntos_cliente"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT seg.puntos_cliente('11111111H')"
+  bloquea_upgrade: false
+  motivo: "Convertir un null de jsonb a integer da NULL en lugar de error."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "direccion-postal"
+  objeto: "seg.direccion_postal"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT seg.direccion_postal('11111111H')"
+  bloquea_upgrade: false
+  motivo: "Las reglas de unaccent transforman ahora los ordinales º y ª."
+  fuente: "https://www.postgresql.org/docs/18/unaccent.html"
+- id: "buscar-siniestros"
+  objeto: "seg.buscar_siniestros"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "SELECT seg.buscar_siniestros('reparación')"
+  bloquea_upgrade: false
+  motivo: "El analizador español reduce ahora las palabras en -cion sin tilde."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "es-fecha"
+  objeto: "public.es_fecha"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT concat_ws(',', public.es_fecha('2022-02-29'), public.es_fecha('2024-02-29'), public.es_fecha('ayer'))"
+  bloquea_upgrade: false
+  motivo: "Valida con expresión regular y conversión a date estables."
+  fuente: "https://www.postgresql.org/docs/19/datatype-datetime.html"
+- id: "nif-valido"
+  objeto: "public.nif_valido"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT concat_ws(',', public.nif_valido('11111111H'), public.nif_valido('11111111A'))"
+  bloquea_upgrade: false
+  motivo: "Aritmética entera y texto sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-string.html"
+- id: "cruce-nombres"
+  objeto: "seg.cruce_nombres"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.cruce_nombres('te')::text"
+  bloquea_upgrade: false
+  motivo: "El índice temporal usa lower, que está en pg_catalog."
+  fuente: "https://www.postgresql.org/docs/19/indexes-expressional.html"
+- id: "hijos-cliente"
+  objeto: "seg.hijos_cliente"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.hijos_cliente('44444444A')::text"
+  bloquea_upgrade: false
+  motivo: "Extrae texto con ->> antes de convertir."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "nombre-etiqueta"
+  objeto: "seg.nombre_etiqueta"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.nombre_etiqueta('44444444A')"
+  bloquea_upgrade: false
+  motivo: "unaccent mantiene las vocales con tilde."
+  fuente: "https://www.postgresql.org/docs/19/unaccent.html"
+- id: "baja-agente"
+  objeto: "seg.baja_agente"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.baja_agente(1)"
+  bloquea_upgrade: false
+  motivo: "La clave ajena es NO ACTION y sigue devolviendo 23503."
+  fuente: "https://www.postgresql.org/docs/19/errcodes-appendix.html"
+- id: "prima-total"
+  objeto: "seg.prima_total"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.prima_total('AUT-0001')::text"
+  bloquea_upgrade: false
+  motivo: "Cálculo numeric redondeado."
+  fuente: "https://www.postgresql.org/docs/19/datatype-numeric.html"
+- id: "renovar"
+  objeto: "seg.renovar"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT concat_ws(',', seg.renovar('HOG-0002', 12), seg.renovar('VID-0003', 12))"
+  bloquea_upgrade: false
+  motivo: "Solo compara con infinity, sin restar."
+  fuente: "https://www.postgresql.org/docs/19/functions-datetime.html"
+- id: "siguiente-numero"
+  objeto: "seg.siguiente_numero"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.siguiente_numero('HOG')"
+  bloquea_upgrade: false
+  motivo: "split_part y lpad sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-string.html"
+- id: "total-cartera"
+  objeto: "seg.total_cartera"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.total_cartera(1)::text"
+  bloquea_upgrade: false
+  motivo: "El cursor ligado se usa solo dentro de la función."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-cursors.html"
+- id: "disparador-poliza"
+  objeto: "seg.poliza_bi"
+  clase: "sano"
+  desde: null
+  ejecutar: "WITH u AS (UPDATE seg.poliza SET numero = ' aut-0001 ' WHERE id = 1 RETURNING numero) SELECT numero FROM u"
+  bloquea_upgrade: false
+  motivo: "Disparador BEFORE corriente."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-trigger.html"
+- id: "buscar-simple"
+  objeto: "seg.buscar_simple"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.buscar_simple('rotura')"
+  bloquea_upgrade: false
+  motivo: "La configuración simple no aplica raíces."
+  fuente: "https://www.postgresql.org/docs/19/textsearch-dictionaries.html"
+- id: "siniestralidad"
+  objeto: "seg.siniestralidad"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT seg.siniestralidad('AUT')::text"
+  bloquea_upgrade: false
+  motivo: "Agregados numeric corrientes."
+  fuente: "https://www.postgresql.org/docs/19/functions-aggregate.html"
+- id: "pendiente"
+  objeto: "cont.pendiente"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT cont.pendiente('HOG-0002')::text"
+  bloquea_upgrade: false
+  motivo: "Consulta corriente."
+  fuente: "https://www.postgresql.org/docs/19/functions-aggregate.html"
+- id: "generar-remesa"
+  objeto: "cont.generar_remesa"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT md5(cont.generar_remesa('2022-03-01'))"
+  bloquea_upgrade: false
+  motivo: "Formatea texto de ancho fijo con funciones estables."
+  fuente: "https://www.postgresql.org/docs/19/functions-string.html"
+- id: "concepto-nuevo"
+  objeto: "cont.concepto_nuevo"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT cont.concepto_nuevo('Recibo' || chr(9) || '12')"
+  bloquea_upgrade: false
+  motivo: "Fija standard_conforming_strings a on, valor que sigue admitido."
+  fuente: "https://www.postgresql.org/docs/19/runtime-config-compatible.html"
+- id: "cobros-trimestre"
+  objeto: "cont.cobros_por_trimestre"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT cont.cobros_por_trimestre()"
+  bloquea_upgrade: false
+  motivo: "crosstab de tablefunc se mantiene."
+  fuente: "https://www.postgresql.org/docs/19/tablefunc.html"
+- id: "saldo-mensual"
+  objeto: "cont.v_saldo_mensual"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(mes || '=' || acumulado, ',' ORDER BY mes) FROM cont.v_saldo_mensual WHERE mes < '2022-05-01'"
+  bloquea_upgrade: false
+  motivo: "Funciones de ventana con orden explícito."
+  fuente: "https://www.postgresql.org/docs/19/functions-window.html"
+- id: "vista-cartera"
+  objeto: "seg.v_cartera"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(numero || ' ' || cliente, ',' ORDER BY numero) FROM seg.v_cartera"
+  bloquea_upgrade: false
+  motivo: "Vista de uniones corriente."
+  fuente: "https://www.postgresql.org/docs/19/sql-createview.html"
+- id: "accesos-usuario"
+  objeto: "admin.accesos_usuario"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT admin.accesos_usuario('tvidal')::text"
+  bloquea_upgrade: false
+  motivo: "La columna system_user va calificada con el alias y se resuelve bien."
+  fuente: "https://www.postgresql.org/docs/19/sql-keywords-appendix.html"
+- id: "formato-moneda"
+  objeto: "admin.formato_moneda"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT admin.formato_moneda()"
+  bloquea_upgrade: false
+  motivo: "lc_monetary y DateStyle siguen existiendo."
+  fuente: "https://www.postgresql.org/docs/19/runtime-config-client.html"
+- id: "claves-ajenas"
+  objeto: "admin.claves_ajenas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT admin.claves_ajenas('seg.poliza')"
+  bloquea_upgrade: false
+  motivo: "Filtra pg_constraint por claves ajenas."
+  fuente: "https://www.postgresql.org/docs/19/catalog-pg-constraint.html"
+- id: "tamanos"
+  objeto: "admin.v_tamanos"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM admin.v_tamanos"
+  bloquea_upgrade: false
+  motivo: "Funciones de tamaño sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-admin.html"
+- id: "indice-datos"
+  objeto: "seg.cliente_datos_ix"
+  clase: "sano"
+  desde: null
+  ejecutar: null
+  bloquea_upgrade: false
+  motivo: "Índice GIN jsonb_path_ops, sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/datatype-json.html"

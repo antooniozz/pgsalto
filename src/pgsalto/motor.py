@@ -8,15 +8,31 @@ from collections.abc import Iterable
 
 import psycopg
 
-from .base_datos import BaseDatos
+from .base_datos import BaseDatos, Servidor
 from .lexico import APP, CADENA, CODIGO, clasificar, vista
-from .modelos import GRAVEDADES, Fuente, Hallazgo, Patron, Regla, Resultado, poner_huellas
+from .modelos import (
+    GRAVEDADES,
+    SEPARADOR,
+    ErrorPgsalto,
+    Fuente,
+    Hallazgo,
+    Patron,
+    Regla,
+    Resultado,
+    poner_huellas,
+)
 
 VENTANA_SALVO = 5  # líneas alrededor de la coincidencia donde se busca la excepción
 VENTANA_VERSION = 40
 _MIRA_VERSION = re.compile(r"server_version|version_num\b", re.IGNORECASE)
 # Dos cadenas seguidas unidas con || en SQL, o con + y . en los demás lenguajes.
 _UNION = re.compile(r"""['"]\s*(\|\||[+.])\s*[eErRuUbBfF]{0,2}['"]""")
+# Contraseñas que no deben salir en el informe: password = 'x', "password": "x" y usuario:x@servidor.
+_SECRETO = re.compile(
+    r"""\b((?:password|passwd|pwd)\b["']?\s*(?:=>|[=:])?\s*)("[^"]*"?|'[^']*'?|(?<=[=:])[^\s'"]+)""", re.IGNORECASE
+)
+_CLAVE_EN_URL = re.compile(r"(://[^:/\s@]+:)[^@\s]+(?=@)")
+_DEL_SERVIDOR = ("servidor", "rol", "parámetro ", "base de datos", "tablespace", "pg_hba.conf", "transacción ")
 _ESCAPE = re.compile(r"(?<!\\)\\[nrt]")  # \n, \r y \t escritos dentro de una cadena
 
 
@@ -101,7 +117,11 @@ class _Texto:
                     continue
             vistas.add(linea)
             en_cadena = self.grupo == "sql" and pos < len(self.clases) and self.clases[pos] == CADENA
-            yield linea, self.lineas[linea - 1].strip()[:200], en_cadena
+            yield linea, _tapar(self.lineas[linea - 1].strip())[:200], en_cadena
+
+
+def _tapar(texto: str) -> str:
+    return _CLAVE_EN_URL.sub(r"\1***", _SECRETO.sub(r"\1***", texto))
 
 
 def _error_bd(e: psycopg.Error) -> str:
@@ -182,6 +202,57 @@ def analizar(
             if base in rotas and lugar not in rotas:
                 res.hallazgos.append(Hallazgo(rotas[base], "bd", lugar, None, f"depende de {base}", "probable"))
 
+    return _terminar(res)
+
+
+def _terminar(res: Resultado) -> Resultado:
     res.hallazgos.sort(key=lambda h: (GRAVEDADES.index(h.regla.gravedad), h.regla.id, h.lugar, h.linea or 0))
     poner_huellas(res.hallazgos)
     return res
+
+
+def analizar_servidor(
+    reglas: list[Regla], a: int, servidor: Servidor, bases: list[str] | None = None, codigo: Iterable[Fuente] | None = None
+) -> Resultado:
+    """Junta en un resultado todas las bases del servidor, su configuración y, si se da, el código."""
+    de = servidor.version
+    total = Resultado(de, a, reglas=reglas, origenes={"bd"})
+    vistos, sin_comprobar, descartadas = set(), {}, []
+    for base in bases or servidor.bases():
+        try:
+            with servidor.abrir(base) as bd:
+                res = analizar(reglas, de, a, None, bd)
+        except (ErrorPgsalto, psycopg.Error) as e:
+            total.no_comprobadas.append((None, f"base {base}: no se ha podido analizar ({str(e).strip()})"))
+            continue
+        total.bases.append(base)
+        total.objetos += res.objetos
+        total.manuales = res.manuales
+        descartadas.append({r.id: (r, motivo) for r, motivo in res.descartadas})
+        for r, motivo in res.no_comprobadas:
+            sin_comprobar[r.id, motivo] = (r, motivo)
+        for h in res.hallazgos:
+            if not h.lugar.startswith(_DEL_SERVIDOR):
+                h.lugar = f"{base}{SEPARADOR}{h.lugar}"
+            clave = (h.regla.id, h.lugar, h.linea, h.fragmento)
+            if clave not in vistos:
+                vistos.add(clave)
+                total.hallazgos.append(h)
+    if not total.bases:
+        raise ErrorPgsalto("\n".join(["No se ha podido analizar ninguna base.", *(m for _, m in total.no_comprobadas)]))
+    total.no_comprobadas += sin_comprobar.values()
+    # Una regla solo se descarta si no afecta a ninguna base.
+    comunes = set.intersection(*map(set, descartadas))
+    total.descartadas = [descartadas[0][i] for i in descartadas[0] if i in comunes]
+
+    aplicables = [r for r in reglas if r.id not in comunes]
+    try:
+        total.hallazgos += analizar(aplicables, de, a, servidor.primera.configuracion()).hallazgos
+    except psycopg.Error as e:
+        total.no_comprobadas.append((None, f"postgresql.conf y pg_hba.conf: {_error_bd(e)}"))
+    if codigo is not None:
+        res = analizar(aplicables, de, a, codigo)
+        total.hallazgos += res.hallazgos
+        total.archivos = res.archivos
+        total.origenes.add("codigo")
+    return _terminar(total)

@@ -6,7 +6,7 @@ from importlib.resources import files
 
 import psycopg
 
-from .modelos import ErrorPgsalto, Resultado
+from .modelos import SEPARADOR, ErrorPgsalto, Resultado
 
 ESTADOS = ("pendiente", "corregido", "ignorado", "falso_positivo")
 
@@ -76,9 +76,11 @@ class Seguimiento:
                 update pgsalto.hallazgos set estado = 'corregido'
                 where proyecto_id = %s and estado = 'pendiente' and origen = any(%s) and regla = any(%s)
                   and huella <> all(%s) and lugar <> all(%s)
+                  and (position(%s in lugar) = 0 or split_part(lugar, %s, 1) = any(%s))
                 """,
-                (pid, sorted(res.origenes), miradas, [h.huella for h in res.hallazgos], list(res.no_leidos)),
-            ).rowcount
+                (pid, sorted(res.origenes), miradas, [h.huella for h in res.hallazgos], list(res.no_leidos),
+                 SEPARADOR, SEPARADOR, res.bases),
+            ).rowcount  # fmt: skip
         return cuenta
 
     def marcar(self, nombre: str, huella: str, estado: str, nota: str) -> str:

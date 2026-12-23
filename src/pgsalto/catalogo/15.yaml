@@ -265,3 +265,13 @@ cambios:
           select 'función ' || f.oid::regprocedure::text, 'llama a ' || p.proname || '() sin esquema'
           from propias p join pg_proc f on f.oid >= 16384 and f.oid <> p.oid
             and case when strpos(lower(f.prosrc), lower(p.proname)) > 0 then f.prosrc ~* ('(?<![\w."])' || p.patron || '\s*\(') end
+  - id: PG15-CHAR-CONCATENADO
+    titulo: Unir con || una columna "char" del catálogo da error
+    cambio: relkind, contype, prokind y otras columnas del catálogo son de tipo "char". Expresiones como relname || relkind fallan con «operator is not unique».
+    arreglo: Conviértela a texto, relname || relkind::text, o usa concat().
+    gravedad: alta
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '\|\|\s*(?:\w+\.)?(relkind|relpersistence|relreplident|contype|confupdtype|confdeltype|confmatchtype|prokind|provolatile|proparallel|typtype|typcategory|typalign|typstorage|tgenabled|attidentity|attgenerated|attstorage|deptype|polcmd|castcontext|castmethod|ev_type|ev_enabled|evtenabled|partstrat|defaclobjtype)\b(?!\s*(?:::|\())|(?<![\w:])(?:\w+\.)?(relkind|relpersistence|relreplident|contype|confupdtype|confdeltype|confmatchtype|prokind|provolatile|proparallel|typtype|typcategory|typalign|typstorage|tgenabled|attidentity|attgenerated|attstorage|deptype|polcmd|castcontext|castmethod|ev_type|ev_enabled|evtenabled|partstrat|defaclobjtype)\s*\|\|'
+        requiere: '\bpg_(class|constraint|proc|type|trigger|attribute|depend|policy|cast|rewrite|event_trigger|partitioned_table|default_acl)\b'

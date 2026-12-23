@@ -167,6 +167,10 @@ cambios:
         en: [sql]
         zona: todo
         requiere: '(::\s*|\bAS\s+)(int|integer|int[248]|bigint|smallint|numeric|decimal)\b'
+      - patron: '\bWHEN\s+OTHERS\s+THEN\s+RETURN\s+(FALSE|NULL)\b'
+        en: [sql]
+        zona: codigo
+        requiere: '(::\s*|\bAS\s+)(int|integer|int[248]|bigint|smallint|numeric|decimal)\b'
   - id: PG16-FUNCIONES-TAPADAS
     titulo: Funciones propias tapadas por otras nuevas de PostgreSQL 16
     cambio: Aparecen any_value(), array_sample(), array_shuffle(), date_add(), date_subtract() y random_normal(), entre otras. Si una función propia tiene el mismo nombre y los mismos argumentos, las llamadas sin esquema pasan a usar la del sistema.

@@ -182,7 +182,7 @@ cambios:
     titulo: fuzzystrmatch trata distinto los caracteres no ASCII
     cambio: Cambia el resultado de soundex(), metaphone(), difference() y dmetaphone() con acentos y eñes.
     arreglo: Reindexa los índices que las usen y compara resultados con nombres acentuados.
-    gravedad: media
+    gravedad: baja
     confianza: probable
     detectar:
       - patron: '\b(soundex|metaphone|dmetaphone|dmetaphone_alt|difference)\s*\('
@@ -327,3 +327,24 @@ cambios:
       - consulta: |
           select 'servidor', 'log_lock_waits sin fijar' from pg_settings where name = 'log_lock_waits' and source = 'default'
       - patron: '\bSHOW\s+log_lock_waits\b|''log_lock_waits'''
+  - id: PG19-LEMATIZADOR-ESPANOL
+    titulo: Cambian las raíces de la búsqueda de texto en español
+    cambio: Las palabras acabadas en -cion sin tilde se reducen más. Por ejemplo, facturacion pasa de facturacion a factur. Es muy habitual si quitas las tildes antes de buscar. Las búsquedas dejan de coincidir con los tsvector guardados.
+    arreglo: Después de subir, vuelve a calcular los tsvector guardados y reindexa. Hasta entonces, algunas búsquedas no encontrarán filas.
+    gravedad: baja
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '''(pg_catalog\.)?spanish(_stem)?''|\bdefault_text_search_config\b.*\bspanish\b'
+        requiere: '\b(\w*to_ts(vector|query)|ts_headline|ts_lexize|tsvector_update_trigger|regconfig|default_text_search_config|TEXT\s+SEARCH)\b'
+        en: [sql, app, shell]
+      - patron: '\bdefault_text_search_config\s*=.*\bspanish\b'
+        en: [conf]
+      - consulta: |
+          select distinct 'función ' || p.oid::regprocedure::text, 'usa la configuración ' || c.cfgname
+          from pg_ts_config c
+          join pg_ts_config_map m on m.mapcfg = c.oid
+          join pg_ts_dict d on d.oid = m.mapdict and d.dictinitoption ~* 'language\s*=\s*''?spanish\M'
+          join pg_proc p on p.oid >= 16384
+            and p.prosrc ~* ('''(\w+\.)?' || regexp_replace(c.cfgname, '(\W)', '\\\1', 'g') || '''')
+          where c.oid >= 16384 and p.prosrc ~* 'to_ts(vector|query)|ts_headline|ts_lexize'

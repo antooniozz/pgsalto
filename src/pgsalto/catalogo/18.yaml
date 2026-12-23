@@ -58,15 +58,12 @@ cambios:
         en: [sql, app, shell]
   - id: PG18-UNLOGGED-PARTICIONADA
     titulo: No se admiten tablas particionadas UNLOGGED
-    cambio: Antes se aceptaban sin efecto. Ahora crearlas da error.
+    cambio: Antes se aceptaban sin efecto. Ahora crearlas da error. Las que ya existen se actualizan sin problema.
     arreglo: Quita UNLOGGED de la tabla madre y ponlo en cada partición si lo necesitas.
     gravedad: alta
     confianza: segura
     detectar:
       - patron: '\bCREATE\s+UNLOGGED\s+TABLE\b[^;]*\bPARTITION\s+BY\b'
-      - consulta: |
-          select 'tabla ' || oid::regclass::text, 'particionada y UNLOGGED'
-          from pg_class where relkind = 'p' and relpersistence = 'u'
   - id: PG18-TRIGGER-ROL
     titulo: Los triggers AFTER se ejecutan con el rol que lanzó el cambio
     cambio: Antes usaban el rol activo al ejecutarse, por ejemplo al hacer COMMIT. Importa si el rol cambia dentro de la transacción.
@@ -349,7 +346,7 @@ cambios:
     confianza: probable
     extra: true
     detectar:
-      - patron: "(?:\\bRETURN\\s+QUERY\\s+|\\bINSERT\\s+INTO\\s+[\\w.\"$%]+\\s*(?:\\([^()]*\\)\\s*)?|\\bRETURNS\\s+TABLE\\b[^;]*?\\$\\w*\\$\\s*)SELECT\\s+(?:[^;*]{0,200}?[\\s,])?\\*\\s+FROM\\s+(?:\"?pg_catalog\"?\\s*\\.\\s*)?\"?(?:pg_stat_wal|pg_stat_io|pg_stat_database|pg_stat_(?:all|sys|user)_tables|pg_stat_checkpointer|pg_stat_subscription_stats|pg_stat_progress_(?:analyze|vacuum)|pg_replication_slots|pg_backend_memory_contexts|pg_class|pg_attribute|pg_constraint|pg_publication)\\b"
+      - patron: "(?:\\bRETURN\\s+QUERY\\s+|\\bINSERT\\s+INTO\\s+[\\w.\"$%]+\\s*(?:\\([^()]*\\)\\s*)?|\\bRETURNS\\s+TABLE\\b[^;]*?\\$\\w*\\$\\s*)SELECT\\s+(?:[^;*]{0,200}?[\\s,])?(?:\\w+\\s*\\.\\s*)?\\*\\s+FROM\\s+(?:\"?pg_catalog\"?\\s*\\.\\s*)?\"?(?:pg_stat_wal|pg_stat_io|pg_stat_database|pg_stat_(?:all|sys|user)_tables|pg_stat_checkpointer|pg_stat_subscription_stats|pg_stat_progress_(?:analyze|vacuum)|pg_replication_slots|pg_backend_memory_contexts|pg_class|pg_attribute|pg_constraint|pg_publication)\\b"
         salvo: '\bSETOF\s+(?:pg_catalog\.)?pg_'
   - id: PG18-TIMEZONE-ABBREVS
     titulo: Desaparece la función pg_timezone_abbrevs()
@@ -441,3 +438,12 @@ cambios:
     detectar:
       - patron: "'(?:pg_catalog\\.)?(?:english|german|romanian|swedish)'"
         requiere: 'tsvector|tsquery|\bregconfig\b|\bts_headline\b'
+  - id: PG18-UNACCENT
+    titulo: unaccent() convierte también º, ª y otros símbolos
+    cambio: "Las reglas de la extensión se amplían: 2º pasa a ser 2o y 1ª pasa a ser 1a. Antes se quedaban igual."
+    arreglo: Reindexa lo que use unaccent(), vuelve a calcular los textos guardados y revisa las comparaciones con º y ª.
+    gravedad: baja
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '\bunaccent\s*\('

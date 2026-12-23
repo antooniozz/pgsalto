@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import getpass
+import os
+import sys
+
 import psycopg
 
 from .modelos import Consulta, ErrorPgsalto, Fuente
+
+_SESION = "-c default_transaction_read_only=on -c statement_timeout=60000 -c lock_timeout=5000"
 
 _PROPIOS = """
   n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%%'
@@ -64,21 +70,27 @@ nombres as (
 select v.lugar, b.lugar from todas t join nombres v on v.oid = t.vista join nombres b on b.oid = t.base order by 1, 2
 """
 
+_CONFIGURACION = """
+select ruta, pg_read_binary_file(ruta, 0, 2000000, true) from (
+  select current_setting('config_file') as ruta union select current_setting('hba_file')
+  union select sourcefile from pg_file_settings
+) f where ruta <> '' order by 1
+"""
+
 _LENGUAJES = {"sql": "sql", "plpgsql": "sql", "plv8": "js"}
 
 
 class BaseDatos:
-    def __init__(self, dsn: str):
+    def __init__(self, dsn: str = "", **parametros):
         try:
             self.con = psycopg.connect(
-                dsn,
-                autocommit=True,
-                connect_timeout=10,
-                options="-c default_transaction_read_only=on -c statement_timeout=60000",
-                application_name="pgsalto",
+                dsn, autocommit=True, connect_timeout=10, options=_SESION, application_name="pgsalto", **parametros
             )
         except psycopg.Error as e:
-            raise ErrorPgsalto(f"No se pudo conectar a la base de datos: {e}") from e
+            aviso = ""
+            if "unsupported startup parameter" in str(e):
+                aviso = "\nConecta directamente con PostgreSQL, no a través de PgBouncer."
+            raise ErrorPgsalto(f"No se pudo conectar a la base de datos: {e}{aviso}") from e
         self.version = self.con.info.server_version // 10000
 
     def __enter__(self):
@@ -100,5 +112,68 @@ class BaseDatos:
         """Pares (vista, vista de la que depende), también a través de otras."""
         return self.con.execute(_DEPENDIENTES, {}).fetchall()
 
+    def configuracion(self) -> list[Fuente]:
+        """postgresql.conf, los archivos que incluye y pg_hba.conf. Hace falta ser superusuario."""
+        return [
+            Fuente("bd", f"archivo {ruta}", "conf", bytes(datos).decode("utf-8", errors="replace"))
+            for ruta, datos in self.con.execute(_CONFIGURACION).fetchall()
+            if datos
+        ]
+
     def consultar(self, c: Consulta) -> list[tuple]:
         return self.con.execute(c.sql, c.params).fetchall()
+
+
+class Servidor:
+    """Un servidor completo. Acepta los datos de psql y respeta PGHOST, PGSERVICE, .pgpass y el socket local."""
+
+    def __init__(self, **parametros):
+        self.parametros = {k: v for k, v in parametros.items() if v}
+        self.primera = self._entrar()
+        info = self.primera.con.info
+        self.version = self.primera.version
+        local = not info.host or info.host.startswith(("/", "@"))
+        self.nombre = f"{os.uname().nodename if local and hasattr(os, 'uname') else info.host}:{info.port}"
+
+    def _entrar(self) -> BaseDatos:
+        intentos = [{"dbname": "postgres"}, {"dbname": "template1"}]
+        fijado = self.parametros.get("host") or os.environ.get("PGHOST") or os.environ.get("PGSERVICE")
+        if not fijado and os.name != "nt":  # cada distribución deja el socket en un sitio
+            intentos.append({"dbname": "postgres", "host": "/tmp"})
+        error = None
+        for intento in intentos:
+            try:
+                return self._abrir(**intento)
+            except ErrorPgsalto as e:
+                error = error or e
+        raise error
+
+    def _abrir(self, **otros) -> BaseDatos:
+        try:
+            return BaseDatos(**{**self.parametros, **otros})
+        except ErrorPgsalto as e:
+            conexion = getattr(e.__cause__, "pgconn", None)
+            if not (conexion and conexion.needs_password) or "password" in self.parametros:
+                raise
+            if not (sys.stdin.isatty() and sys.stderr.isatty()):
+                raise ErrorPgsalto("El servidor pide contraseña. Guárdala en .pgpass o usa PGPASSWORD.") from e
+            self.parametros["password"] = getpass.getpass("Contraseña: ")
+            return BaseDatos(**{**self.parametros, **otros})
+
+    def bases(self) -> list[str]:
+        """Todas las que admiten conexiones, también template1: pg_upgrade las revisa todas."""
+        return [
+            n for (n,) in self.primera.con.execute(
+                "select datname from pg_database where datallowconn and datconnlimit <> -2 and datname <> 'template0' "
+                "order by datname"
+            )
+        ]  # fmt: skip
+
+    def abrir(self, base: str) -> BaseDatos:
+        return self._abrir(dbname=base)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.primera.con.close()

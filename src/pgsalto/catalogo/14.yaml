@@ -136,7 +136,7 @@ cambios:
     gravedad: media
     confianza: segura
     detectar:
-      - patron: "\\b(set_config|current_setting)\\s*\\(\\s*'\\w+\\.\\w*-[\\w-]*'"
+      - patron: "\\b(set_config|current_setting)\\s*\\(\\s*'(?:\\w+\\.\\w*-[\\w-]*|\\w[\\w.]*-[\\w-]*\\.[\\w.-]+)'"
   - id: PG14-PASSWORD-ENCRYPTION
     titulo: Las contraseñas nuevas se guardan con SCRAM por defecto
     cambio: password_encryption pasa de md5 a scram-sha-256. Los clientes antiguos sin SCRAM no podrán entrar con contraseñas nuevas, y los valores on, true o 1 ya no valen.

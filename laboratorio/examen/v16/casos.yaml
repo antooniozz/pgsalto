@@ -1,0 +1,328 @@
+- id: "escritor"
+  objeto: "dba.v_escritor"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT count(*)::text FROM dba.v_escritor"
+  bloquea_upgrade: true
+  motivo: "Varias columnas de pg_stat_bgwriter se eliminaron o pasaron a pg_stat_checkpointer."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "modelo-panel"
+  objeto: "explotacion.modelo_panel"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT explotacion.modelo_panel(1)"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema a json_query se interpreta como la expresión SQL/JSON estándar."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "vaciados"
+  objeto: "dba.vaciados_en_curso"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT dba.vaciados_en_curso()::text"
+  bloquea_upgrade: false
+  motivo: "pg_stat_progress_vacuum renombró num_dead_tuples y max_dead_tuples."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "cierre-nocturno"
+  objeto: "billetaje.cierre_nocturno"
+  clase: "rompe"
+  desde: 17
+  ejecutar: null
+  bloquea_upgrade: false
+  motivo: "REFRESH usa un search_path seguro y la función de la vista materializada no encuentra su tabla sin esquema."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "eliminar-parada"
+  objeto: "explotacion.eliminar_parada"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT explotacion.eliminar_parada(1)"
+  bloquea_upgrade: false
+  motivo: "La violación de una clave RESTRICT es ahora restrict_violation (23001) y no se captura."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "quitar-tarifa"
+  objeto: "billetaje.quitar_tarifa"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT billetaje.quitar_tarifa('sencillo%')"
+  bloquea_upgrade: false
+  motivo: "El bloque interno solo captura foreign_key_violation y la clave es ON DELETE RESTRICT."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "preparar-carga"
+  objeto: "billetaje.preparar_carga"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT billetaje.preparar_carga()"
+  bloquea_upgrade: false
+  motivo: "El bucle encuentra las nuevas restricciones NOT NULL de pg_constraint y su borrado falla."
+  fuente: "https://www.postgresql.org/docs/18/catalog-pg-constraint.html"
+- id: "preparar-simulacion"
+  objeto: "billetaje.preparar_simulacion"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT billetaje.preparar_simulacion(2024)"
+  bloquea_upgrade: false
+  motivo: "El SQL dinámico crea una tabla particionada UNLOGGED, algo que ya no se permite."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "lecturas-mb"
+  objeto: "dba.lecturas_mb"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT dba.lecturas_mb()"
+  bloquea_upgrade: false
+  motivo: "La columna op_bytes se eliminó de pg_stat_io."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "foto-bd"
+  objeto: "dba.foto"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT dba.foto()"
+  bloquea_upgrade: false
+  motivo: "pg_stat_database gana columnas y el INSERT ... SELECT * ya no cabe en la tabla."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "texto-validadora"
+  objeto: "billetaje.texto_validadora"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT billetaje.texto_validadora('zona a')"
+  bloquea_upgrade: true
+  motivo: "standard_conforming_strings ya no admite el valor off."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "leer-fichero"
+  objeto: "billetaje.leer_fichero"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT billetaje.leer_fichero('0000007919001250')"
+  bloquea_upgrade: false
+  motivo: "set_config sobre escape_string_warning falla porque el parámetro se eliminó."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "dias-servicio"
+  objeto: "explotacion.dias_servicio"
+  clase: "cambia"
+  desde: 17
+  ejecutar: "SELECT explotacion.dias_servicio('L2')"
+  bloquea_upgrade: false
+  motivo: "La función interna to_bin(integer) se antepone a la propia y no rellena con ceros."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "servicios-parada"
+  objeto: "explotacion.servicios_parada"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT explotacion.servicios_parada(4)"
+  bloquea_upgrade: false
+  motivo: "La función interna array_sort se antepone a la propia y ordena en sentido ascendente."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "rotulo-parada"
+  objeto: "explotacion.rotulo_parada"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT explotacion.rotulo_parada(5)"
+  bloquea_upgrade: false
+  motivo: "unaccent convierte ahora los ordinales ª y º."
+  fuente: "https://www.postgresql.org/docs/18/unaccent.html"
+- id: "restricciones"
+  objeto: "dba.restricciones"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT dba.restricciones('billetaje.tarjeta')"
+  bloquea_upgrade: false
+  motivo: "pg_constraint lista también las restricciones NOT NULL."
+  fuente: "https://www.postgresql.org/docs/18/catalog-pg-constraint.html"
+- id: "averias-json"
+  objeto: "explotacion.averias_json"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "SELECT coalesce(explotacion.averias_json(2), '(nulo)')"
+  bloquea_upgrade: false
+  motivo: "json_array sobre una consulta sin filas devuelve [] en lugar de NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "buscar-incidencias"
+  objeto: "explotacion.buscar_incidencias"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "SELECT explotacion.buscar_incidencias('circular')"
+  bloquea_upgrade: false
+  motivo: "El analizador español reduce ahora las palabras en -cion sin tilde."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "modo-bloqueo"
+  objeto: "dba.modo_bloqueo"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT dba.modo_bloqueo()"
+  bloquea_upgrade: false
+  motivo: "Los parámetros que fija siguen existiendo, incluido jit."
+  fuente: "https://www.postgresql.org/docs/19/runtime-config-client.html"
+- id: "circula"
+  objeto: "explotacion.circula"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT concat_ws(',', explotacion.circula('L2', '2023-02-04'), explotacion.circula('L1', '2023-02-04'))"
+  bloquea_upgrade: false
+  motivo: "Aritmética de bits con enteros."
+  fuente: "https://www.postgresql.org/docs/19/functions-math.html"
+- id: "paradas-servicio"
+  objeto: "explotacion.paradas_con_servicio"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT explotacion.paradas_con_servicio(3)"
+  bloquea_upgrade: false
+  motivo: "El operador @> de arrays se mantiene."
+  fuente: "https://www.postgresql.org/docs/19/intarray.html"
+- id: "lineas-panel"
+  objeto: "explotacion.lineas_panel"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT concat_ws(',', explotacion.lineas_panel(4), explotacion.lineas_panel(2))"
+  bloquea_upgrade: false
+  motivo: "#>> devuelve texto o NULL antes de convertir."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "ficha-linea"
+  objeto: "explotacion.ficha_linea"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT explotacion.ficha_linea('L1')"
+  bloquea_upgrade: false
+  motivo: "El constructor json_object estándar no cambia."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "duracion-linea"
+  objeto: "explotacion.duracion_linea"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT explotacion.duracion_linea('M1')::text"
+  bloquea_upgrade: false
+  motivo: "Suma corriente."
+  fuente: "https://www.postgresql.org/docs/19/functions-aggregate.html"
+- id: "distancia-paradas"
+  objeto: "explotacion.distancia_paradas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT explotacion.distancia_paradas(1, 3)::text"
+  bloquea_upgrade: false
+  motivo: "earthdistance se mantiene igual."
+  fuente: "https://www.postgresql.org/docs/19/earthdistance.html"
+- id: "itinerario"
+  objeto: "explotacion.itinerario"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT explotacion.itinerario('L1')"
+  bloquea_upgrade: false
+  motivo: "Bucle ordenado con format."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-control-structures.html"
+- id: "asignar-turno"
+  objeto: "explotacion.asignar_turno"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT concat_ws(',', explotacion.asignar_turno('X', '1234-BBB', '2023-02-01 10:00', '2023-02-01 11:00'), explotacion.asignar_turno('X', 'NO-1', '2023-02-01 10:00', '2023-02-01 11:00'))"
+  bloquea_upgrade: false
+  motivo: "Insertar con clave inexistente sigue dando foreign_key_violation."
+  fuente: "https://www.postgresql.org/docs/19/errcodes-appendix.html"
+- id: "conductor-parecido"
+  objeto: "explotacion.conductor_parecido"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT explotacion.conductor_parecido('Pako')"
+  bloquea_upgrade: false
+  motivo: "soundex no cambia para letras ASCII."
+  fuente: "https://www.postgresql.org/docs/19/fuzzystrmatch.html"
+- id: "incidencias-mes"
+  objeto: "explotacion.incidencias_mes"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(linea || total || peor, ',' ORDER BY linea) FROM explotacion.incidencias_mes('2023-02-01')"
+  bloquea_upgrade: false
+  motivo: "Los tipos de RETURN QUERY coinciden con los declarados."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-control-structures.html"
+- id: "disparador-vehiculo"
+  objeto: "explotacion.tg_vehiculo"
+  clase: "sano"
+  desde: null
+  ejecutar: "WITH u AS (UPDATE explotacion.vehiculo SET matricula = 'trv 07' WHERE matricula = 'TRV-07' RETURNING matricula) SELECT matricula FROM u"
+  bloquea_upgrade: false
+  motivo: "Disparador BEFORE corriente."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-trigger.html"
+- id: "cierre-ingresos"
+  objeto: "billetaje.cierre_ingresos"
+  clase: "sano"
+  desde: null
+  ejecutar: null
+  bloquea_upgrade: false
+  motivo: "La función usada por la vista materializada califica todas sus tablas."
+  fuente: "https://www.postgresql.org/docs/19/sql-refreshmaterializedview.html"
+- id: "importe-dia"
+  objeto: "billetaje.importe_dia"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT billetaje.importe_dia('2023-02-01')::text"
+  bloquea_upgrade: false
+  motivo: "Consulta corriente."
+  fuente: "https://www.postgresql.org/docs/19/functions-aggregate.html"
+- id: "ingresos-tarifa"
+  objeto: "billetaje.ingresos_tarifa"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(tarifa || '=' || ingresos, ',' ORDER BY tarifa) FROM billetaje.ingresos_tarifa()"
+  bloquea_upgrade: false
+  motivo: "Función SQL con nombres calificados."
+  fuente: "https://www.postgresql.org/docs/19/xfunc-sql.html"
+- id: "tarifa-para"
+  objeto: "billetaje.tarifa_para"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT billetaje.tarifa_para(2)"
+  bloquea_upgrade: false
+  motivo: "Contención en rangos sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-range.html"
+- id: "codigo-control"
+  objeto: "billetaje.codigo_control"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT billetaje.codigo_control('0000007919')"
+  bloquea_upgrade: false
+  motivo: "La función propia crc32(text) no colisiona con la interna crc32(bytea) y va calificada."
+  fuente: "https://www.postgresql.org/docs/19/functions-binarystring.html"
+- id: "texto-ticket"
+  objeto: "billetaje.texto_ticket"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT billetaje.texto_ticket('Bono 10')"
+  bloquea_upgrade: false
+  motivo: "Funciones de texto estables."
+  fuente: "https://www.postgresql.org/docs/19/functions-string.html"
+- id: "recargas-mes"
+  objeto: "billetaje.v_recargas_mes"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(mes || '=' || total || '/' || media, ',' ORDER BY mes) FROM billetaje.v_recargas_mes"
+  bloquea_upgrade: false
+  motivo: "Vista de agregados corriente."
+  fuente: "https://www.postgresql.org/docs/19/functions-formatting.html"
+- id: "saldo-tarifa"
+  objeto: "billetaje.v_saldo_tarifa"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(nombre || '=' || saldo, ',' ORDER BY nombre) FROM billetaje.v_saldo_tarifa"
+  bloquea_upgrade: false
+  motivo: "Vista de uniones corriente."
+  fuente: "https://www.postgresql.org/docs/19/sql-createview.html"
+- id: "filas-muertas"
+  objeto: "dba.filas_muertas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT dba.filas_muertas('explotacion')"
+  bloquea_upgrade: false
+  motivo: "Las columnas usadas de pg_stat_user_tables se conservan."
+  fuente: "https://www.postgresql.org/docs/19/monitoring-stats.html"
+- id: "columnas"
+  objeto: "dba.columnas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT dba.columnas('explotacion.vehiculo')"
+  bloquea_upgrade: false
+  motivo: "information_schema.columns es estable."
+  fuente: "https://www.postgresql.org/docs/19/infoschema-columns.html"
+- id: "tabla-validacion"
+  objeto: "billetaje.validacion"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM billetaje.validacion"
+  bloquea_upgrade: false
+  motivo: "El pg_dump nuevo omite UNLOGGED en la tabla particionada y los datos se restauran bien."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"

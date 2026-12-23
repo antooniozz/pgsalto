@@ -4,7 +4,7 @@ PG14-TO-TSQUERY: {mal: ["select to_tsquery('a_b')"], bien: ["select plainto_tsqu
 PG14-EXTRACT-NUMERIC: {mal: ["select extract(epoch from now())"], bien: ["select date_part('hour', now())"]}
 PG14-FACTORIAL-OPERADORES: {mal: ["select 5 !;", "select !! 5", "select numeric_fac(5)", "select (n::bigint\n !) into total"], bien: ["select a != b", "select a !~ b", "select a !~~ b", "select !! plainto_tsquery('a')", "select !!('a'::tsquery)", "select f(5) /* antes: n ! */"]}
 PG14-FACTORIAL-NEGATIVOS: {mal: ["select factorial(-1)"], bien: ["select factorial(5)"]}
-PG14-PARAMETROS-PROPIOS: {mal: ["select set_config('app.mi-clave', '1', false)"], bien: ["select current_setting('app.mi_clave')"]}
+PG14-PARAMETROS-PROPIOS: {mal: ["select set_config('mi-web.usuario', x, false)", "select set_config('app.mi-clave', '1', false)"], bien: ["select set_config('miweb.usuario', 'a-b.c', false)", "select current_setting('app.mi_clave')"]}
 PG14-PASSWORD-ENCRYPTION: {mal: ["set password_encryption = on"], bien: ["select password from usuarios"]}
 PG14-CLIENTCERT: {lenguaje: conf, mal: ["hostssl all all all cert clientcert=1"], bien: ["hostssl all all all cert clientcert=verify-full"]}
 PG14-CREATE-LANGUAGE: {mal: ["create language 'plperl'"], bien: ["create function f() returns int language 'plpgsql' as ''"]}
@@ -162,8 +162,8 @@ PG16-SYSTEM-USER:
   bien: ["select a.system_user from accesos a", "insert into accesos (\"system_user\") values (1)", "select usuario as system_user from a", "select 'system_user'", "select mi_system_user, system_user_id from a"]
 PG16-FUNCIONES-SQLJSON: {mal: ["select json_array(a, b)"], bien: ["select public.json_array(a, b)", "select json_array_length(a), json_array_elements(b)", "select json_agg(a)", "select 'x' as json_array"]}
 PG16-ENTEROS-TEXTO:
-  mal: ["begin perform p::int; exception when invalid_text_representation then return false; end"]
-  bien: ["begin perform p::date; exception when invalid_text_representation then return false; end", "select p::int"]
+  mal: ["begin perform p::int; exception when invalid_text_representation then return false; end", "begin perform t::integer; return true; exception when others then return false; end"]
+  bien: ["begin perform p::date; exception when invalid_text_representation then return false; end", "select p::int", "begin perform f(t); return true; exception when others then return false; end"]
 PG17-FUNCIONES-SQLJSON: {mal: ["select json_value(a, 'b')", "select JSON_EXISTS (a, 'b')"], bien: ["select public.json_value(a, 'b')", "select \"json_exists\"(a, 'b')", "select jsonb_path_exists(a, '$.b')", "select mi_json_value(a)", "select json_value from a"]}
 PG17-MAINTAIN: {mal: ["select * from aclexplode(relacl)"], bien: ["select has_table_privilege('a', 'select')"]}
 PG19-JIT:
@@ -226,7 +226,7 @@ PG18-NOT-NULL-CATALOGO:
   mal: ["select count(*) from pg_constraint where conrelid = t", "for c in select conname from pg_constraint where conrelid = t and contype <> 'p' loop", "select conname from pg_catalog.pg_constraint c join pg_class r on r.oid = c.conrelid", "select 1 from information_schema.table_constraints where constraint_name ~ '^\\d+_\\d+_\\d+_not_null$'", "create table hija () inherits (madre); alter table hija alter x drop not null;"]
   bien: ["select count(*) from pg_constraint where conrelid = t and contype in ('p', 'f')", "if not exists (select 1 from pg_constraint where conname = 'a_fk') then", "select 1 from pg_constraint where 'c' = contype", "select 1 from pg_constraint c where c.contype::text = 'u'", "select conrelid from pg_constraint where confrelid = t", "select 1 from pg_constraint where contype <> 'n'", "alter table a alter b drop not null", "select constraint_name from information_schema.table_constraints where constraint_type = 'PRIMARY KEY'"]
 PG18-CATALOGO-ASTERISCO:
-  mal: ["return query select * from pg_stat_wal;", "insert into historico select now(), * from pg_stat_database", "insert into h (a, b) select * from pg_catalog.pg_stat_user_tables", "create function f() returns table (a bigint) language sql as $$ select * from pg_stat_io $$"]
+  mal: ["return query select * from pg_stat_wal;", "insert into historico select now(), * from pg_stat_database", "insert into h (a, b) select * from pg_catalog.pg_stat_user_tables", "create function f() returns table (a bigint) language sql as $$ select * from pg_stat_io $$", "insert into dba.foto select localtimestamp, d.* from pg_stat_database d"]
   bien: ["select * from pg_stat_wal", "return query select wal_records from pg_stat_wal;", "insert into h select count(*) from pg_class", "return query select * from informes.pg_stat_wal;", "for r in select * from pg_attribute loop", "create function f() returns setof pg_stat_io as $$ begin return query select * from pg_stat_io; end $$", "insert into h select * from pg_stat_activity"]
 PG18-TIMEZONE-ABBREVS: {mal: ["select * from pg_timezone_abbrevs()", "select 1 from pg_catalog.pg_timezone_abbrevs () z"], bien: ["select * from pg_timezone_abbrevs", "select * from pg_timezone_names()"]}
 PG18-STRIP-NULLS-FIRMA:
@@ -253,3 +253,26 @@ PG18-IO-CONCURRENCY:
 PG18-LEMATIZADOR:
   mal: ["select to_tsvector('english', a)", "create index i on a using gin (to_tsvector('german'::regconfig, b))", "select tsvector_update_trigger('v', 'pg_catalog.english', 'a')"]
   bien: ["select to_tsvector('simple', a)", "select to_tsvector('spanish', a)", "select 1 from idiomas where nombre = 'english'"]
+PG15-CHAR-CONCATENADO:
+  mal:
+    - select relname || relkind from pg_class
+    - "select '[' || c.relkind || ']' from pg_class c"
+    - select contype || ':' || conname from pg_constraint
+  bien:
+    - select relname || relkind::text from pg_class
+    - select concat(relname, relkind) from pg_class
+    - select relname || ' ' from pg_class where relkind = 'r'
+    - select nombre || relkind from inventario
+PG18-UNACCENT:
+  mal:
+    - select upper(public.unaccent(direccion)) from cliente
+  bien:
+    - create extension unaccent
+    - select 1 -- unaccent(x)
+PG19-LEMATIZADOR-ESPANOL:
+  mal:
+    - select to_tsvector('spanish', texto) from notas
+    - select plainto_tsquery('pg_catalog.spanish', 'x')
+  bien:
+    - select to_tsvector('simple', texto) from notas
+    - select * from idiomas where nombre = 'spanish'

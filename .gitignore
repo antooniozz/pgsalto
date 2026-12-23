@@ -6,3 +6,5 @@ __pycache__/
 /informe*.html
 /informe*.json
 .env
+/dist/
+/build/

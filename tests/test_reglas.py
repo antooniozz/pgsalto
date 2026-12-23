@@ -5,7 +5,7 @@ import yaml
 
 from pgsalto.catalogo import cargar, para_salto
 from pgsalto.modelos import ErrorPgsalto, Fuente
-from pgsalto.motor import analizar
+from pgsalto.motor import _tapar, analizar
 
 CATALOGO = cargar()
 REGLAS = {r.id: r for rs in CATALOGO.values() for r in rs}
@@ -156,3 +156,22 @@ def test_un_literal_unido_conserva_la_linea():
 )
 def test_un_parametro_se_detecta_por_su_uso(sql, avisa):
     assert bool(buscar("PG17-OLD-SNAPSHOT", sql)) is avisa
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "create role x password 'S3creta'",
+        "primary_conninfo = 'host=a password=S3creta user=b'",
+        '"password": "S3creta"',
+        "'password' => 'S3creta',",
+        "postgresql://ana:S3creta@servidor/base",
+    ],
+)
+def test_las_contrasenas_no_salen_en_el_informe(texto):
+    assert "S3creta" not in _tapar(texto) and "***" in _tapar(texto)
+
+
+def test_tapar_no_toca_lo_demas():
+    for texto in ("password_encryption = md5", "password = p_clave", "password text not null"):
+        assert _tapar(texto) == texto

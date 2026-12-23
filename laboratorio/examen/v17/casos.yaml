@@ -1,0 +1,344 @@
+- id: "eliminar-socio"
+  objeto: "club.eliminar_socio"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT club.eliminar_socio(4)"
+  bloquea_upgrade: false
+  motivo: "La clave ajena RESTRICT informa 23001 y foreign_key_violation no lo captura."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "api-borrar"
+  objeto: "club.api_borrar"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT club.api_borrar('categoria', 2)::text"
+  bloquea_upgrade: false
+  motivo: "El CASE sobre SQLSTATE no contempla 23001, el código nuevo de las claves RESTRICT."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "documentar-restricciones"
+  objeto: "ops.documentar_restricciones"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT ops.documentar_restricciones('club.socio')"
+  bloquea_upgrade: false
+  motivo: "pg_constraint incluye filas NOT NULL y el CASE sin ELSE lanza case_not_found."
+  fuente: "https://www.postgresql.org/docs/18/catalog-pg-constraint.html"
+- id: "probar-carga"
+  objeto: "ops.probar_carga"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT ops.probar_carga()::text"
+  bloquea_upgrade: false
+  motivo: "El bucle intenta borrar restricciones NOT NULL que ahora figuran en pg_constraint."
+  fuente: "https://www.postgresql.org/docs/18/catalog-pg-constraint.html"
+- id: "volcar-reservas"
+  objeto: "ops.volcar_reservas"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT ops.volcar_reservas(2024)::text"
+  bloquea_upgrade: false
+  motivo: "Crea una tabla particionada UNLOGGED, prohibida desde PostgreSQL 18."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "vista-wal"
+  objeto: "ops.v_wal"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT count(*)::text FROM ops.v_wal"
+  bloquea_upgrade: true
+  motivo: "pg_stat_wal perdió las columnas wal_write y wal_sync."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "vista-es-disco"
+  objeto: "ops.v_es_disco"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT (count(*) >= 0)::text FROM ops.v_es_disco"
+  bloquea_upgrade: true
+  motivo: "pg_stat_io perdió la columna op_bytes."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "uso-tablas"
+  objeto: "ops.guardar_uso_tablas"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT ops.guardar_uso_tablas()"
+  bloquea_upgrade: false
+  motivo: "pg_stat_user_tables gana columnas y el INSERT ... SELECT * no cabe en la tabla histórica."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "uso-indices"
+  objeto: "ops.guardar_uso_indices"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT ops.guardar_uso_indices()"
+  bloquea_upgrade: false
+  motivo: "pg_stat_user_indexes gana la columna stats_reset y el INSERT ... SELECT * falla."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "importar-normas"
+  objeto: "club.importar_normas"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT club.importar_normas('prohibido correr')"
+  bloquea_upgrade: false
+  motivo: "SET LOCAL standard_conforming_strings = off ya no se admite."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "importar-socio-csv"
+  objeto: "club.importar_socio_csv"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT club.importar_socio_csv('Rey, Marta , 05/11/1999')"
+  bloquea_upgrade: true
+  motivo: "La función fija escape_string_warning, parámetro eliminado."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "frase-carnet"
+  objeto: "club.frase_carnet"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT club.frase_carnet(' siempre ribera ')"
+  bloquea_upgrade: true
+  motivo: "La función fija standard_conforming_strings a off, valor ya no admitido."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "dorsal"
+  objeto: "club.dorsal"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT club.dorsal(2)"
+  bloquea_upgrade: false
+  motivo: "Un null de jsonb convertido a integer da NULL y ya no error."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "etiqueta-envio"
+  objeto: "club.etiqueta_envio"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT replace(club.etiqueta_envio(1), chr(10), ' / ')"
+  bloquea_upgrade: false
+  motivo: "unaccent convierte ahora los ordinales º y ª."
+  fuente: "https://www.postgresql.org/docs/18/unaccent.html"
+- id: "etiquetas"
+  objeto: "club.etiquetas"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT club.etiquetas(1)"
+  bloquea_upgrade: false
+  motivo: "La función interna array_sort se antepone a la propia y no elimina repetidos."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "total-restricciones"
+  objeto: "ops.total_restricciones"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT ops.total_restricciones('liga')::text"
+  bloquea_upgrade: false
+  motivo: "El recuento de pg_constraint incluye las restricciones NOT NULL."
+  fuente: "https://www.postgresql.org/docs/18/catalog-pg-constraint.html"
+- id: "periodos-impagados"
+  objeto: "club.periodos_impagados"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "SELECT coalesce(club.periodos_impagados(99), 'nulo')"
+  bloquea_upgrade: false
+  motivo: "json_array sobre una consulta vacía devuelve [] en lugar de NULL."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "buscar-instalacion"
+  objeto: "club.buscar_instalacion"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "SELECT club.buscar_instalacion('rehabilitar')"
+  bloquea_upgrade: false
+  motivo: "El analizador español reduce ahora las palabras en -cion sin tilde."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "peso-normas"
+  objeto: "club.peso_normas"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "SELECT club.peso_normas(1)::text"
+  bloquea_upgrade: false
+  motivo: "La compresión TOAST predeterminada pasa de pglz a lz4 y cambia el tamaño almacenado."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "uuidv7-propia"
+  objeto: "public.uuidv7"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT uuid_extract_version(public.uuidv7())::text"
+  bloquea_upgrade: false
+  motivo: "La función propia sigue existiendo junto a la interna del mismo nombre."
+  fuente: "https://www.postgresql.org/docs/19/functions-uuid.html"
+- id: "array-reverse"
+  objeto: "club.etiquetas_inversas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.etiquetas_inversas(1)"
+  bloquea_upgrade: false
+  motivo: "La función interna array_reverse da el mismo resultado que la propia."
+  fuente: "https://www.postgresql.org/docs/19/functions-array.html"
+- id: "edad"
+  objeto: "club.edad"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.edad(1, '2024-06-01')::text"
+  bloquea_upgrade: false
+  motivo: "Función SQL con cuerpo estándar y date_part."
+  fuente: "https://www.postgresql.org/docs/19/sql-createfunction.html"
+- id: "categoria-por-edad"
+  objeto: "club.categoria_por_edad"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.categoria_por_edad(15)"
+  bloquea_upgrade: false
+  motivo: "Contención en rangos sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-range.html"
+- id: "eliminar-categoria"
+  objeto: "club.eliminar_categoria"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.eliminar_categoria(3::smallint)"
+  bloquea_upgrade: false
+  motivo: "Captura tanto restrict_violation como foreign_key_violation."
+  fuente: "https://www.postgresql.org/docs/19/errcodes-appendix.html"
+- id: "api-reservar"
+  objeto: "club.api_reservar"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.api_reservar(1, 2, '[2024-05-03 18:30+00,2024-05-03 19:00+00)')::text || club.api_reservar(4, 99, '[2024-05-03 18:30+00,2024-05-03 19:00+00)')::text"
+  bloquea_upgrade: false
+  motivo: "Insertar con referencia inexistente sigue dando 23503."
+  fuente: "https://www.postgresql.org/docs/19/errcodes-appendix.html"
+- id: "talla"
+  objeto: "club.talla"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.talla(1) || club.talla(2)"
+  bloquea_upgrade: false
+  motivo: "Usa json_value estándar con ruta jsonpath válida."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "usuario-web"
+  objeto: "club.usuario_web"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.usuario_web(3)"
+  bloquea_upgrade: false
+  motivo: "unaccent mantiene las vocales con tilde."
+  fuente: "https://www.postgresql.org/docs/19/unaccent.html"
+- id: "buscar-socio"
+  objeto: "club.buscar_socio"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.buscar_socio('ruben@CLUB.example')"
+  bloquea_upgrade: false
+  motivo: "citext se mantiene igual."
+  fuente: "https://www.postgresql.org/docs/19/citext.html"
+- id: "version-codigo"
+  objeto: "club.version_codigo"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.version_codigo(1)::text"
+  bloquea_upgrade: false
+  motivo: "uuid_extract_version sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-uuid.html"
+- id: "disparador-socio"
+  objeto: "club.tg_socio_normaliza"
+  clase: "sano"
+  desde: null
+  ejecutar: "WITH u AS (UPDATE club.socio SET nombre = '  Olivia  ' WHERE id = 4 RETURNING nombre) SELECT nombre FROM u"
+  bloquea_upgrade: false
+  motivo: "Disparador BEFORE corriente."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-trigger.html"
+- id: "deuda"
+  objeto: "club.deuda"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.deuda(1)::text"
+  bloquea_upgrade: false
+  motivo: "Agregado con FILTER, sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-aggregate.html"
+- id: "resumen-cuotas"
+  objeto: "club.resumen_cuotas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.resumen_cuotas(1)"
+  bloquea_upgrade: false
+  motivo: "json_array con lista de valores no cambia."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "longitud-normas"
+  objeto: "club.longitud_normas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.longitud_normas(1)::text"
+  bloquea_upgrade: false
+  motivo: "octet_length no depende de la compresión."
+  fuente: "https://www.postgresql.org/docs/19/functions-string.html"
+- id: "importe-reserva"
+  objeto: "club.importe_reserva"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.importe_reserva(1)::text"
+  bloquea_upgrade: false
+  motivo: "EXTRACT ya era numeric en la versión de origen."
+  fuente: "https://www.postgresql.org/docs/19/functions-datetime.html"
+- id: "normalizar-iban"
+  objeto: "club.normalizar_iban"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT club.normalizar_iban('es91 2100-0418')"
+  bloquea_upgrade: false
+  motivo: "standard_conforming_strings a on sigue admitido."
+  fuente: "https://www.postgresql.org/docs/19/runtime-config-compatible.html"
+- id: "recalcular"
+  objeto: "liga.recalcular"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT liga.recalcular()"
+  bloquea_upgrade: false
+  motivo: "MERGE con RETURNING se mantiene."
+  fuente: "https://www.postgresql.org/docs/19/sql-merge.html"
+- id: "goleadores"
+  objeto: "liga.goleadores"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT liga.goleadores()"
+  bloquea_upgrade: false
+  motivo: "JSON_TABLE se mantiene."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "calendario"
+  objeto: "liga.calendario"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(c, ',') FROM liga.calendario(1) AS c"
+  bloquea_upgrade: false
+  motivo: "RETURN NEXT ordenado."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-control-structures.html"
+- id: "tabla-liga"
+  objeto: "liga.v_tabla"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(nombre || jugados || '/' || a_favor, ',' ORDER BY nombre) FROM liga.v_tabla"
+  bloquea_upgrade: false
+  motivo: "Vista de agregados corriente."
+  fuente: "https://www.postgresql.org/docs/19/sql-createview.html"
+- id: "guardar-resumen"
+  objeto: "ops.guardar_resumen"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT ops.guardar_resumen()"
+  bloquea_upgrade: false
+  motivo: "Nombra las columnas de pg_stat_user_tables en lugar de usar asterisco."
+  fuente: "https://www.postgresql.org/docs/19/monitoring-stats.html"
+- id: "total-claves"
+  objeto: "ops.total_claves"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT ops.total_claves('liga')::text"
+  bloquea_upgrade: false
+  motivo: "Filtra pg_constraint por tipos concretos."
+  fuente: "https://www.postgresql.org/docs/19/catalog-pg-constraint.html"
+- id: "abrir-sesion"
+  objeto: "ops.abrir_sesion"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT ops.abrir_sesion('t1', 3)"
+  bloquea_upgrade: false
+  motivo: "Tabla UNLOGGED no particionada e INSERT ON CONFLICT."
+  fuente: "https://www.postgresql.org/docs/19/sql-insert.html"
+- id: "vista-checkpoint"
+  objeto: "ops.v_checkpoint"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT count(*)::text FROM ops.v_checkpoint"
+  bloquea_upgrade: false
+  motivo: "Las columnas usadas de pg_stat_checkpointer se conservan."
+  fuente: "https://www.postgresql.org/docs/19/monitoring-stats.html"

@@ -4,35 +4,54 @@ import argparse
 import os
 import sys
 from collections import Counter
+from importlib.metadata import version
+from itertools import groupby
 from pathlib import Path
 
 import psycopg
 
 from . import catalogo, informe
-from .base_datos import BaseDatos
+from .base_datos import BaseDatos, Servidor
 from .codigo import leer
-from .modelos import GRAVEDADES, ErrorPgsalto
-from .motor import analizar
+from .modelos import GRAVEDADES, SEPARADOR, ErrorPgsalto, Resultado
+from .motor import analizar, analizar_servidor
 from .prueba import probar
 from .seguimiento import ESTADOS, Seguimiento
+
+SITIOS = 5  # los que se enseñan de cada cambio sin --detalle
 
 
 def _argumentos() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pgsalto", description="Revisa qué se rompe al subir de versión de PostgreSQL.")
+    p.add_argument("--version", action="version", version=f"pgsalto {version('pgsalto')}")
     sub = p.add_subparsers(dest="orden", required=True)
     bd = os.environ.get("PGSALTO_BD")
     seg = os.environ.get("PGSALTO_SEGUIMIENTO")
 
-    x = sub.add_parser("analizar", help="analiza una base de datos, una carpeta de código o ambas")
-    x.add_argument("--bd", default=bd, help="conexión a la base que quieres subir (o variable PGSALTO_BD)")
-    x.add_argument("--codigo", help="carpeta del proyecto")
-    x.add_argument("--de", type=int, help="versión actual; si das --bd, se detecta sola")
-    x.add_argument("--a", type=int, required=True, help="versión de destino")
-    x.add_argument("--proyecto", help="nombre para el informe y el seguimiento")
-    x.add_argument("--seguimiento", default=seg, help="conexión donde guardar el progreso (o PGSALTO_SEGUIMIENTO)")
-    x.add_argument("--html", help="archivo del informe HTML")
-    x.add_argument("--json", help="archivo del informe JSON")
-    x.add_argument("--fallar-en", choices=GRAVEDADES, help="devuelve 1 si queda algo pendiente de esta gravedad o más")
+    x = sub.add_parser(
+        "analizar",
+        add_help=False,  # -h es el servidor, como en psql
+        help="analiza un servidor completo, una base de datos o una carpeta de código",
+        description="Sin opciones, analiza todas las bases del servidor local hasta la última versión conocida.",
+    )
+    g = x.add_argument_group("servidor, con las mismas opciones que psql")
+    g.add_argument("-h", "--host", help="servidor o carpeta del socket (o PGHOST)")
+    g.add_argument("-p", "--port", help="puerto (o PGPORT)")
+    g.add_argument("-U", "--username", help="usuario (o PGUSER)")
+    g.add_argument("-d", "--dbname", action="append", help="solo esta base; se puede repetir. Por defecto, todas")
+    g = x.add_argument_group("qué analizar")
+    g.add_argument("--a", type=int, help="versión de destino; por defecto, la última")
+    g.add_argument("--bd", default=bd, help="una sola base, como dirección de conexión (o PGSALTO_BD)")
+    g.add_argument("--codigo", help="carpeta del proyecto")
+    g.add_argument("--de", type=int, help="versión actual; solo hace falta si no hay base de datos")
+    g = x.add_argument_group("resultado")
+    g.add_argument("--detalle", action="store_true", help="enseña todos los sitios, con su código y su identificador")
+    g.add_argument("--html", help="archivo del informe HTML")
+    g.add_argument("--json", help="archivo del informe JSON, o - para la salida estándar")
+    g.add_argument("--fallar-en", choices=GRAVEDADES, help="devuelve 1 si queda algo pendiente de esta gravedad o más")
+    g.add_argument("--proyecto", help="nombre para el informe y el seguimiento")
+    g.add_argument("--seguimiento", default=seg, help="conexión donde guardar el progreso (o PGSALTO_SEGUIMIENTO)")
+    g.add_argument("-?", "--help", action="help", help="enseña esta ayuda")
 
     x = sub.add_parser("cambios", help="lista los cambios entre dos versiones")
     x.add_argument("--de", type=int, required=True)
@@ -56,44 +75,89 @@ def _argumentos() -> argparse.ArgumentParser:
     return p
 
 
-def _analizar(o) -> int:
-    if not o.bd and not o.codigo:
-        raise ErrorPgsalto("Indica --bd, --codigo o ambos.")
+def _resultado(o) -> tuple[Resultado, str]:
+    cat = catalogo.cargar()
+    a = o.a or max(cat)
     no_leidos: dict[str, str] = {}
-    bd = BaseDatos(o.bd) if o.bd else None
-    try:
-        de = o.de or (bd and bd.version)
-        if not de:
-            raise ErrorPgsalto("Indica la versión actual con --de.")
-        if bd and de != bd.version:
-            raise ErrorPgsalto(f"Has indicado --de {de}, pero el servidor es PostgreSQL {bd.version}.")
-        reglas = catalogo.para_salto(catalogo.cargar(), de, o.a)
-        res = analizar(reglas, de, o.a, leer(o.codigo, no_leidos) if o.codigo else None, bd)
-    finally:
-        if bd:
-            bd.con.close()
+    codigo = leer(o.codigo, no_leidos) if o.codigo else None
+    nombre = Path(o.codigo).resolve().name if o.codigo else "Base de datos"
+
+    def reglas(actual: int):
+        if o.de and o.de != actual:
+            raise ErrorPgsalto(f"Has indicado --de {o.de}, pero el servidor es PostgreSQL {actual}.")
+        if actual == a and not o.a:
+            raise ErrorPgsalto(f"El servidor ya es PostgreSQL {actual}, la última versión que conoce pgsalto.")
+        return catalogo.para_salto(cat, actual, a)
+
+    if o.host or o.port or o.username or o.dbname or not (o.bd or o.codigo):
+        with Servidor(host=o.host, port=o.port, user=o.username) as s:
+            res = analizar_servidor(reglas(s.version), a, s, o.dbname, codigo)
+            nombre = nombre if o.codigo else s.nombre
+    elif o.bd:
+        with BaseDatos(o.bd) as b:
+            res = analizar(reglas(b.version), b.version, a, codigo, b)
+    elif o.de:
+        res = analizar(catalogo.para_salto(cat, o.de, a), o.de, a, codigo)
+    else:
+        raise ErrorPgsalto("Indica la versión actual con --de.")
     res.no_leidos = no_leidos
     res.no_comprobadas += [(None, f"{lugar}: no se ha leído ({motivo})") for lugar, motivo in no_leidos.items()]
+    return res, o.proyecto or nombre
 
-    nombre = o.proyecto or (Path(o.codigo).resolve().name if o.codigo else "Base de datos")
+
+def _mostrar(res: Resultado, nombre: str, detalle: bool, salida) -> None:
+    def di(texto=""):
+        print(texto, file=salida)
+
+    abiertos = [h for h in res.hallazgos if h.estado == "pendiente"]
+    for regla, hs in groupby(abiertos, key=lambda h: h.regla):
+        hs = list(hs)
+        di(f"{regla.gravedad.upper():5}  {regla.titulo}  [{regla.id}]")
+        for h in hs if detalle else hs[:SITIOS]:
+            di(f"         {h.lugar}{f':{h.linea}' if h.linea else ''}{f'  [{h.huella}]' if detalle else ''}")
+            if detalle and h.fragmento:
+                di(f"           {h.fragmento}")
+        if not detalle and len(hs) > SITIOS:
+            di(f"         y {len(hs) - SITIOS} más, con --detalle")
+        di(f"       Qué hacer: {regla.arreglo}\n")
+
+    if len(res.bases) > 1:
+        ancho = max(map(len, res.bases))
+        for base in res.bases:
+            c = Counter(h.regla.gravedad for h in abiertos if h.lugar.startswith(base + SEPARADOR))
+            di(f"{base:{ancho}}  " + (", ".join(f"{c[g]} {g}" for g in GRAVEDADES if c[g]) or "nada propio"))
+        di()
+    cuenta = Counter(h.regla.gravedad for h in abiertos)
+    di(f"{nombre}, PostgreSQL {res.de} a {res.a}: " + ", ".join(f"{cuenta[g]} {g}" for g in GRAVEDADES) + ".")
+    if res.no_comprobadas:
+        di(f"No se ha podido comprobar ({len(res.no_comprobadas)}):")
+        for r, motivo in res.no_comprobadas if detalle else res.no_comprobadas[:SITIOS]:
+            di(f"  {f'{r.titulo}: ' if r else ''}{motivo}")
+        if not detalle and len(res.no_comprobadas) > SITIOS:
+            di(f"  y {len(res.no_comprobadas) - SITIOS} más, con --detalle")
+    di(f"{len(res.manuales)} cambios necesitan revisión manual. Están en el informe HTML.")
+
+
+def _analizar(o) -> int:
+    res, nombre = _resultado(o)
+    salida = sys.stderr if o.json == "-" else sys.stdout
     if o.seguimiento:
         with Seguimiento(o.seguimiento) as s:
             c = s.guardar(nombre, res)
-        print(f"Seguimiento: {c['nuevos']} nuevos, {c['corregidos']} corregidos, {c['reabiertos']} reabiertos.\n")
-
-    abiertos = [h for h in res.hallazgos if h.estado == "pendiente"]
-    for h in abiertos:
-        linea = f":{h.linea}" if h.linea else ""
-        print(f"{h.regla.gravedad.upper():5}  {h.lugar}{linea}\n       {h.regla.titulo}  [{h.regla.id}, {h.huella}]")
-    cuenta = Counter(h.regla.gravedad for h in abiertos)
-    print(f"\nPostgreSQL {res.de} a {res.a}: " + ", ".join(f"{cuenta[g]} {g}" for g in GRAVEDADES) + ".")
-    print(f"{len(res.manuales)} cambios necesitan revisión manual y {len(res.no_comprobadas)} no se han podido comprobar.")
+        print(
+            f"Seguimiento: {c['nuevos']} nuevos, {c['corregidos']} corregidos, {c['reabiertos']} reabiertos.\n",
+            file=salida,
+        )
+    _mostrar(res, nombre, o.detalle, salida)
+    if o.json == "-":
+        print(informe.a_json(res, nombre))
+        o.json = None
     for destino, generar in ((o.html, informe.html), (o.json, informe.a_json)):
         if destino:
             Path(destino).write_text(generar(res, nombre), encoding="utf-8")
-            print(f"Informe: {destino}")
+            print(f"Informe: {destino}", file=salida)
     limite = GRAVEDADES.index(o.fallar_en) if o.fallar_en else -1
-    return int(any(GRAVEDADES.index(h.regla.gravedad) <= limite for h in abiertos))
+    return int(any(GRAVEDADES.index(h.regla.gravedad) <= limite for h in res.hallazgos if h.estado == "pendiente"))
 
 
 def _cambios(o) -> int:

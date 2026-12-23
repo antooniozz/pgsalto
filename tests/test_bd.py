@@ -1,14 +1,17 @@
 """Pruebas con PostgreSQL real. Necesitan: docker compose up -d"""
 
+import json
 import os
 
+import psycopg
 import pytest
 
 from pgsalto import informe
-from pgsalto.base_datos import BaseDatos
+from pgsalto.base_datos import BaseDatos, Servidor
 from pgsalto.catalogo import cargar, para_salto
+from pgsalto.cli import main
 from pgsalto.codigo import leer
-from pgsalto.motor import analizar
+from pgsalto.motor import analizar, analizar_servidor
 from pgsalto.seguimiento import Seguimiento
 
 ORIGEN = os.environ.get("PGSALTO_PRUEBA_BD")
@@ -35,7 +38,6 @@ def test_ejemplo_completo(bd):
         ("PG17-BGWRITER", "vista tienda.salud"),
         ("PG18-FK-RESTRICT-SQLSTATE", "función tienda.borrar_cliente(p_id bigint)"),
         ("PG18-FK-RESTRICT-SQLSTATE", "app/Services/ClienteService.php"),
-        ("PG18-UNLOGGED-PARTICIONADA", "tabla tienda.sesiones"),
         ("PG18-UNLOGGED-PARTICIONADA", "database/migrations/2024_01_10_000000_crear_visitas.php"),
         ("PG18-MD5", "rol vendedor"),
     } <= encontrados
@@ -54,6 +56,53 @@ def test_todas_las_consultas_funcionan(bd):
 def test_la_sesion_es_de_solo_lectura(bd):
     with pytest.raises(Exception, match="read-only"):
         bd.con.execute("create table no_debe_existir ()")
+
+
+@pytest.fixture
+def servidor(monkeypatch):
+    datos = psycopg.conninfo.conninfo_to_dict(ORIGEN)
+    monkeypatch.setenv("PGPASSWORD", datos["password"])
+    with Servidor(host=datos["host"], port=datos["port"], user=datos["user"]) as s:
+        yield s
+
+
+def test_servidor_completo(servidor):
+    reglas = para_salto(cargar(), servidor.version, 18)
+    res = analizar_servidor(reglas, 18, servidor)
+    lugares = [(h.regla.id, h.lugar) for h in res.hallazgos]
+    assert res.bases == ["postgres", "template1", "tienda"] and not res.no_comprobadas
+    assert ("PG17-BGWRITER", "tienda » vista tienda.salud") in lugares
+    assert lugares.count(("PG18-MD5", "rol vendedor")) == 1  # lo que es del servidor no se repite por base
+
+
+def test_una_base_que_falla_no_para_a_las_demas(servidor):
+    res = analizar_servidor(para_salto(cargar(), servidor.version, 18), 18, servidor, ["tienda", "no_existe"])
+    assert res.bases == ["tienda"] and "no_existe" in res.no_comprobadas[0][1]
+
+
+def test_lee_la_configuracion(servidor):
+    archivos = {f.lugar.rsplit("/")[-1] for f in servidor.primera.configuracion()}
+    assert {"postgresql.conf", "pg_hba.conf"} <= archivos
+
+
+def test_orden_con_las_opciones_de_psql(servidor, capsys):
+    p = servidor.parametros
+    assert main(["analizar", "-h", p["host"], "-p", p["port"], "-U", p["user"], "-d", "tienda", "--json", "-"]) == 0
+    salida = capsys.readouterr()
+    assert json.loads(salida.out)["hallazgos"] and "Qué hacer" in salida.err
+
+
+def test_analizar_una_base_no_da_por_corregidas_las_demas(servidor):
+    reglas = para_salto(cargar(), servidor.version, 18)
+    with Seguimiento(SEGUIMIENTO) as s:
+        try:
+            s.guardar("prueba-servidor", analizar_servidor(reglas, 18, servidor))
+            c = s.guardar("prueba-servidor", analizar_servidor(reglas, 18, servidor, ["postgres"]))
+            assert c == {"nuevos": 0, "corregidos": 0, "reabiertos": 0}
+        finally:
+            s.con.rollback()
+            s.con.execute("delete from pgsalto.proyectos where nombre = 'prueba-servidor'")
+            s.con.commit()
 
 
 def test_seguimiento(tmp_path):

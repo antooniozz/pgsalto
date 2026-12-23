@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 
 GRAVEDADES = ("alta", "media", "baja", "info")
+SEPARADOR = " » "  # entre la base de datos y el objeto, al analizar un servidor completo
 CONFIANZAS = ("segura", "probable", "revisar")
 
 
@@ -84,6 +85,7 @@ class Resultado:
     reglas: list[Regla] = field(default_factory=list)
     origenes: set[str] = field(default_factory=set)
     no_leidos: dict[str, str] = field(default_factory=dict)
+    bases: list[str] = field(default_factory=list)  # solo al analizar un servidor completo
     archivos: int = 0
     objetos: int = 0
 

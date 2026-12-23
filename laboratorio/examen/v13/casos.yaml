@@ -1,0 +1,360 @@
+- id: "agregado-acumular"
+  objeto: "public.acumular"
+  clase: "rompe"
+  desde: 14
+  ejecutar: "SELECT array_to_string(public.acumular(id ORDER BY id), ',') FROM public.biblioteca"
+  bloquea_upgrade: true
+  motivo: "El agregado usa array_append(anyarray, anyelement), cuya firma cambió a anycompatiblearray y ya no existe."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "uso-salas"
+  objeto: "public.uso_salas"
+  clase: "rompe"
+  desde: 14
+  ejecutar: "SELECT string_agg(biblioteca || '=' || round(horas::numeric, 2), ',' ORDER BY biblioteca) FROM public.uso_salas('2021-03-01')"
+  bloquea_upgrade: false
+  motivo: "RETURN QUERY devuelve numeric porque EXTRACT ya no es double precision y no coincide con el tipo declarado."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "franja-vencimiento"
+  objeto: "public.franja_vencimiento"
+  clase: "rompe"
+  desde: 14
+  ejecutar: "SELECT public.franja_vencimiento(3)"
+  bloquea_upgrade: false
+  motivo: "EXTRACT(hour) sobre un valor date lanza error desde PostgreSQL 14."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "identificar-usuario"
+  objeto: "sistema.identificar"
+  clase: "rompe"
+  desde: 14
+  ejecutar: "SELECT sistema.identificar('ana')"
+  bloquea_upgrade: false
+  motivo: "Los nombres de parámetros propios con guion dejaron de ser válidos."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "libros-con-atributo"
+  objeto: "public.libros_con_atributo"
+  clase: "rompe"
+  desde: 14
+  ejecutar: "SELECT public.libros_con_atributo('tapa', 'dura')::text"
+  bloquea_upgrade: false
+  motivo: "El operador de contención @ de hstore se eliminó en favor de @>."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "capturar-actividad"
+  objeto: "sistema.capturar_actividad"
+  clase: "rompe"
+  desde: 14
+  ejecutar: "SELECT sistema.capturar_actividad()"
+  bloquea_upgrade: false
+  motivo: "Inserta SELECT * de pg_stat_database, que gana columnas en versiones nuevas y ya no cabe en la tabla histórica."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "inventario-objetos"
+  objeto: "sistema.inventario_objetos"
+  clase: "rompe"
+  desde: 15
+  ejecutar: "SELECT sistema.inventario_objetos('informes')"
+  bloquea_upgrade: false
+  motivo: "Concatenar un valor de tipo \"char\" con un literal es ambiguo desde PostgreSQL 15."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: "listar-catalogo"
+  objeto: "public.listar_catalogo"
+  clase: "rompe"
+  desde: 15
+  ejecutar: "SELECT public.listar_catalogo('titulo', 2, 2)"
+  bloquea_upgrade: false
+  motivo: "El SQL dinámico genera un número pegado a OFFSET, que ahora es un literal numérico inválido."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: "puede-reindexar"
+  objeto: "sistema.puede_reindexar"
+  clase: "rompe"
+  desde: 15
+  ejecutar: "SELECT sistema.puede_reindexar()"
+  bloquea_upgrade: false
+  motivo: "La función pg_is_in_backup() se eliminó junto con las copias exclusivas."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: "editorial-de"
+  objeto: "public.editorial_de"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT public.editorial_de('978-84-376-0494-7')"
+  bloquea_upgrade: false
+  motivo: "La llamada sin esquema a json_value pasa a interpretarse como la expresión SQL/JSON estándar y falla."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "vista-checkpoints"
+  objeto: "sistema.v_checkpoints"
+  clase: "rompe"
+  desde: 17
+  ejecutar: "SELECT count(*)::text FROM sistema.v_checkpoints"
+  bloquea_upgrade: true
+  motivo: "Las columnas de checkpoints salieron de pg_stat_bgwriter a pg_stat_checkpointer."
+  fuente: "https://www.postgresql.org/docs/17/release-17.html"
+- id: "borrar-autor"
+  objeto: "public.borrar_autor"
+  clase: "rompe"
+  desde: 18
+  ejecutar: "SELECT public.borrar_autor(1)"
+  bloquea_upgrade: false
+  motivo: "La clave ajena ON DELETE RESTRICT informa ahora 23001 y el manejador foreign_key_violation no la captura."
+  fuente: "https://www.postgresql.org/docs/18/release-18.html"
+- id: "importar-ficha"
+  objeto: "public.importar_ficha"
+  clase: "rompe"
+  desde: 19
+  ejecutar: "SELECT public.importar_ficha(' A-1; el camino ; 1950')"
+  bloquea_upgrade: true
+  motivo: "La función fija escape_string_warning, parámetro eliminado en PostgreSQL 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "marca-sincronizacion"
+  objeto: "public.marca_sincronizacion"
+  clase: "cambia"
+  desde: 14
+  ejecutar: "SELECT public.marca_sincronizacion('L000003')"
+  bloquea_upgrade: false
+  motivo: "EXTRACT devuelve numeric y el texto resultante incluye seis decimales."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "minutos-sala"
+  objeto: "public.minutos_sala"
+  clase: "cambia"
+  desde: 14
+  ejecutar: "SELECT public.minutos_sala(1)::text"
+  bloquea_upgrade: false
+  motivo: "Al ser numeric, round redondea los medios hacia arriba en lugar de al par."
+  fuente: "https://www.postgresql.org/docs/14/release-14.html"
+- id: "sorteo-lectores"
+  objeto: "public.sorteo_lectores"
+  clase: "cambia"
+  desde: 15
+  ejecutar: "SELECT public.sorteo_lectores(0.42, 5)"
+  bloquea_upgrade: false
+  motivo: "El generador random() cambió y la misma semilla da otra secuencia."
+  fuente: "https://www.postgresql.org/docs/15/release-15.html"
+- id: "cursor-vencidos"
+  objeto: "public.abrir_prestamos_vencidos"
+  clase: "cambia"
+  desde: 16
+  ejecutar: "SELECT public.abrir_prestamos_vencidos('2021-02-10')::text"
+  bloquea_upgrade: false
+  motivo: "El cursor ligado ya no toma como nombre de portal el nombre de la variable."
+  fuente: "https://www.postgresql.org/docs/16/release-16.html"
+- id: "num-restricciones"
+  objeto: "sistema.num_restricciones"
+  clase: "cambia"
+  desde: 18
+  ejecutar: "SELECT sistema.num_restricciones('public.libro')::text"
+  bloquea_upgrade: false
+  motivo: "pg_constraint incluye ahora las restricciones NOT NULL y el recuento aumenta."
+  fuente: "https://www.postgresql.org/docs/18/catalog-pg-constraint.html"
+- id: "buscar-libros"
+  objeto: "public.buscar_libros"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "SELECT public.buscar_libros('restauracion')::text"
+  bloquea_upgrade: false
+  motivo: "El nuevo analizador de raíces español reduce -cion sin tilde y no casa con los tsvector almacenados."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "disparador-buscador"
+  objeto: "public.libro_actualiza_buscador"
+  clase: "cambia"
+  desde: 19
+  ejecutar: "WITH u AS (UPDATE public.libro SET titulo = titulo WHERE id = 6 RETURNING buscador) SELECT buscador::text FROM u"
+  bloquea_upgrade: false
+  motivo: "El disparador quita las tildes antes del analizador español, cuyas raíces para palabras en -cion cambian en la 19."
+  fuente: "https://www.postgresql.org/docs/19/release-19.html"
+- id: "lista-comas"
+  objeto: "public.lista_comas"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.lista_comas(nombre ORDER BY id) FROM public.biblioteca"
+  bloquea_upgrade: false
+  motivo: "Agregado propio con función de transición propia y tipos concretos."
+  fuente: "https://www.postgresql.org/docs/19/xaggr.html"
+- id: "materia-anadir"
+  objeto: "public.anadir_materia"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.anadir_materia(5, 'laberintos')"
+  bloquea_upgrade: false
+  motivo: "Llamar a array_append desde plpgsql con tipos concretos sigue funcionando."
+  fuente: "https://www.postgresql.org/docs/19/functions-array.html"
+- id: "libros-tapa"
+  objeto: "public.libros_tapa"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.libros_tapa('dura')"
+  bloquea_upgrade: false
+  motivo: "Usa el operador @> de hstore, que se mantiene."
+  fuente: "https://www.postgresql.org/docs/19/hstore.html"
+- id: "titulos-autor"
+  objeto: "public.titulos_por_autor"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.titulos_por_autor(1)"
+  bloquea_upgrade: false
+  motivo: "Consulta corriente con un agregado propio válido."
+  fuente: "https://www.postgresql.org/docs/19/xaggr.html"
+- id: "paginas-de"
+  objeto: "public.paginas_de"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.paginas_de('978-84-206-0000-4')::text"
+  bloquea_upgrade: false
+  motivo: "Usa el operador ->> de json, sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "listar-lectores"
+  objeto: "public.listar_lectores"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.listar_lectores('ruiz', 3, 1)"
+  bloquea_upgrade: false
+  motivo: "El SQL dinámico separa correctamente los números de las palabras clave."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-statements.html"
+- id: "borrar-biblioteca"
+  objeto: "public.borrar_biblioteca"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.borrar_biblioteca(1)"
+  bloquea_upgrade: false
+  motivo: "La clave ajena es NO ACTION y sigue informando 23503."
+  fuente: "https://www.postgresql.org/docs/19/errcodes-appendix.html"
+- id: "calcular-multa"
+  objeto: "public.calcular_multa"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.calcular_multa(24, '2021-06-01')::text"
+  bloquea_upgrade: false
+  motivo: "Aritmética de fechas y numeric sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-datetime.html"
+- id: "marca-exportacion"
+  objeto: "public.marca_exportacion"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.marca_exportacion(7)"
+  bloquea_upgrade: false
+  motivo: "date_part conserva double precision y además se convierte a bigint."
+  fuente: "https://www.postgresql.org/docs/19/functions-datetime.html"
+- id: "duracion-media"
+  objeto: "public.duracion_media_prestamo"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.duracion_media_prestamo()::text"
+  bloquea_upgrade: false
+  motivo: "La asignación a una variable double precision convierte el numeric sin error."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-statements.html"
+- id: "cursor-sanciones"
+  objeto: "public.abrir_sanciones"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.abrir_sanciones('sanciones_cur')::text"
+  bloquea_upgrade: false
+  motivo: "El nombre del portal lo asigna quien llama y se respeta."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-cursors.html"
+- id: "pagar-sancion"
+  objeto: "public.pagar_sancion"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.pagar_sancion(3)::text"
+  bloquea_upgrade: false
+  motivo: "UPDATE con RETURNING INTO STRICT, sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-statements.html"
+- id: "normaliza-nombre"
+  objeto: "public.normaliza_nombre"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.normaliza_nombre('  Íñigo   NÚÑEZ ')"
+  bloquea_upgrade: false
+  motivo: "Solo usa funciones de texto estables entre versiones."
+  fuente: "https://www.postgresql.org/docs/19/functions-string.html"
+- id: "edad-lector"
+  objeto: "public.edad_lector"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.edad_lector('L000010', '2021-06-01')::text"
+  bloquea_upgrade: false
+  motivo: "El resultado de EXTRACT se convierte a integer y no varía."
+  fuente: "https://www.postgresql.org/docs/19/functions-datetime.html"
+- id: "firma-carnet"
+  objeto: "public.firma_carnet"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT public.firma_carnet('L000001')"
+  bloquea_upgrade: false
+  motivo: "digest de pgcrypto se mantiene."
+  fuente: "https://www.postgresql.org/docs/19/pgcrypto.html"
+- id: "disparador-auditoria"
+  objeto: "public.registra_auditoria"
+  clase: "sano"
+  desde: null
+  ejecutar: "WITH u AS (UPDATE public.sancion SET motivo = 'Retraso' WHERE id = 1 RETURNING motivo) SELECT motivo FROM u"
+  bloquea_upgrade: false
+  motivo: "Disparador de auditoría con hstore(OLD/NEW), sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/plpgsql-trigger.html"
+- id: "fijar-sucursal"
+  objeto: "sistema.fijar_sucursal"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT sistema.fijar_sucursal(2)"
+  bloquea_upgrade: false
+  motivo: "El parámetro propio usa solo caracteres válidos."
+  fuente: "https://www.postgresql.org/docs/19/runtime-config-custom.html"
+- id: "describe-tabla"
+  objeto: "sistema.describe_tabla"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT sistema.describe_tabla('public.sancion')"
+  bloquea_upgrade: false
+  motivo: "El valor \"char\" se convierte a text antes de concatenar."
+  fuente: "https://www.postgresql.org/docs/19/datatype-character.html"
+- id: "ayuda-copias"
+  objeto: "sistema.ayuda_copias"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT sistema.ayuda_copias()"
+  bloquea_upgrade: false
+  motivo: "Solo menciona la función retirada dentro de un texto."
+  fuente: "https://www.postgresql.org/docs/19/continuous-archiving.html"
+- id: "vista-sesiones"
+  objeto: "sistema.v_sesiones"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT (count(*) >= 0)::text FROM sistema.v_sesiones"
+  bloquea_upgrade: false
+  motivo: "Las columnas usadas de pg_stat_activity se conservan."
+  fuente: "https://www.postgresql.org/docs/19/monitoring-stats.html"
+- id: "vista-prestamos-mes"
+  objeto: "informes.v_prestamos_mes"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT string_agg(anio || '-' || mes || '=' || total, ',' ORDER BY anio, mes) FROM informes.v_prestamos_mes"
+  bloquea_upgrade: false
+  motivo: "Usa date_part, que mantiene su tipo."
+  fuente: "https://www.postgresql.org/docs/19/functions-datetime.html"
+- id: "ranking-libros"
+  objeto: "informes.refrescar"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT informes.refrescar()"
+  bloquea_upgrade: false
+  motivo: "La vista materializada califica todos sus objetos y se refresca igual."
+  fuente: "https://www.postgresql.org/docs/19/sql-refreshmaterializedview.html"
+- id: "resumen-biblioteca"
+  objeto: "informes.resumen_biblioteca"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT informes.resumen_biblioteca(1)"
+  bloquea_upgrade: false
+  motivo: "format y agregados corrientes, sin cambios."
+  fuente: "https://www.postgresql.org/docs/19/functions-string.html"
+- id: "exportar-lector"
+  objeto: "informes.exportar_lector"
+  clase: "sano"
+  desde: null
+  ejecutar: "SELECT informes.exportar_lector('L000001')::text"
+  bloquea_upgrade: false
+  motivo: "json_build_object y json_agg mantienen su salida con estos tipos."
+  fuente: "https://www.postgresql.org/docs/19/functions-json.html"
+- id: "indice-nombre"
+  objeto: "public.idx_lector_nombre_norm"
+  clase: "sano"
+  desde: null
+  ejecutar: null
+  bloquea_upgrade: false
+  motivo: "Índice sobre una función inmutable autocontenida."
+  fuente: "https://www.postgresql.org/docs/19/indexes-expressional.html"

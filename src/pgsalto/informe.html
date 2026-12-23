@@ -41,7 +41,7 @@ details { border-top:1px solid var(--linea); padding:10px 0 } summary { cursor:p
 <body>
 <main>
 <h1>De PostgreSQL {{ res.de }} a {{ res.a }}</h1>
-<p class="suave">{{ proyecto }}, {{ fecha }}. Se han revisado {{ res.objetos }} objetos de la base de datos y {{ res.archivos }} archivos con {{ res.reglas|length }} cambios oficiales.</p>
+<p class="suave">{{ proyecto }}, {{ fecha }}. Se han revisado {{ res.objetos }} objetos de la base de datos y {{ res.archivos }} archivos con {{ res.reglas|length }} cambios.{% if res.bases %} Bases: {{ res.bases|join(", ") }}.{% endif %}</p>
 
 <div class="filtros" role="group" aria-label="Filtrar por gravedad">
 <button type="button" data-g="" aria-pressed="true">Todo</button>
