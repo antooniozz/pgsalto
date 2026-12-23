@@ -126,11 +126,13 @@ def _probar(o) -> int:
     print(f"\nErrores al cargar el esquema en PostgreSQL {o.a}: {len(r.errores_carga)}")
     for e in r.errores_carga:
         print(f"  {e}")
-    print(f"Errores en {r.funciones} funciones: {len(r.errores_funciones)}")
+    print(f"Errores nuevos en {r.funciones} funciones: {len(r.errores_funciones)}")
     for f, e in r.errores_funciones:
         print(f"  {f}: {e}")
+    if r.previos:
+        print(f"Ya fallaban en la versión actual: {len({f for f, _ in r.previos})} funciones. No las cuenta la subida.")
     if not r.plpgsql_check:
-        print("plpgsql_check no está disponible en esta imagen: solo se ha comprobado la sintaxis.")
+        print("plpgsql_check no está disponible en estas imágenes: solo se ha comprobado la sintaxis.")
     return int(bool(r.errores_carga or r.errores_funciones))
 
 

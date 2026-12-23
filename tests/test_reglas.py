@@ -44,6 +44,31 @@ def test_parametros_eliminados_en_configuracion(regla):
     assert not buscar(regla.id, f"# {nombre} = 1", "conf")
 
 
+def _desaparecidos():
+    for x in (Path(__file__).parent / "desaparecidos.txt").read_text(encoding="utf-8").splitlines():
+        if not x.startswith("#"):
+            yield tuple(x.split(" ", 2))
+
+
+@pytest.mark.parametrize(("version", "tipo", "nombre"), list(_desaparecidos()))
+def test_todo_lo_que_desaparece_tiene_regla(version, tipo, nombre):
+    if tipo == "columna":
+        tabla, columna = nombre.split(".")
+        texto = f"select {columna} from {tabla}"
+    else:
+        texto = {
+            "funcion": "select {}(1)", "relacion": "select * from {}", "parametro": "set {} = 1",
+            "extension": "create extension {}",
+        }[tipo].format(nombre)  # fmt: skip
+    v = int(version)
+    assert analizar(CATALOGO[v], v - 1, v, [Fuente("codigo", "x", "sql", texto)]).hallazgos
+
+
+def test_codigo_que_mira_la_version_queda_para_revisar():
+    sql = "if current_setting('server_version_num')::int < 180000 then select op_bytes from pg_stat_io; end if;"
+    assert buscar("PG18-STAT-IO", sql)[0].confianza == "revisar"
+
+
 def test_un_salto_junta_las_versiones_intermedias():
     assert {r.version for r in para_salto(CATALOGO, 14, 18)} == {15, 16, 17, 18}
     with pytest.raises(ErrorPgsalto):

@@ -12,7 +12,7 @@ PG14-PG-STANDBY: {lenguaje: conf, mal: ["restore_command = 'pg_standby /wal %f %
 PG14-NORMAL-RAND: {mal: ["select normal_rand(-1, 0, 1)"], bien: ["select normal_rand(10, 0, 1)"]}
 PG15-ESQUEMA-PUBLIC: {mal: ["create database tienda"], bien: ["create schema tienda"]}
 PG15-BACKUP-EXCLUSIVO: {mal: ["select pg_start_backup('x')"], bien: ["select pg_backup_start('x')", "-- pg_start_backup", "/* /* */ pg_start_backup */ select 1"]}
-PG15-PLPYTHON2: {mal: ["create function f() returns int language plpythonu as $$ return 1 $$"], bien: ["language plpython3u"]}
+PG15-PLPYTHON2: {mal: ["create function f() returns int language plpythonu as $$ return 1 $$"], bien: ["language plpython3u", "create extension hstore_plpython3u"]}
 PG15-ARRAY-TO-TSVECTOR: {mal: ["select array_to_tsvector(x)"], bien: ["select to_tsvector(x)"]}
 PG15-CHR-NEGATIVO: {mal: ["select chr(-1)"], bien: ["select chr(65)"]}
 PG15-IDENTIFICADOR-UNICODE-VACIO: {mal: ['select 1 as U&""'], bien: ['select 1 as U&"a"']}
@@ -38,17 +38,17 @@ PG17-FSYNC-WRITETHROUGH: {lenguaje: conf, mal: ["wal_sync_method = fsync_writeth
 PG17-WALFILE: {mal: ["select pg_walfile_name(pg_current_wal_lsn())"], bien: ["select pg_current_wal_lsn()"]}
 PG17-ELEMENT-TYPES: {mal: ["select domain_default from information_schema.element_types"], bien: ["select domain_default from information_schema.domains"]}
 PG17-PGROWLOCKS: {mal: ["select * from pgrowlocks('a')"], bien: ["select * from pg_locks"]}
-PG17-BGWRITER: {mal: ["select buffers_backend from pg_stat_bgwriter"], bien: ["select buffers_clean from pg_stat_bgwriter"]}
+PG17-BGWRITER: {mal: ["select buffers_backend from pg_stat_bgwriter"], bien: ["select buffers_clean from pg_stat_bgwriter", "select buffers_backend from mi_tabla"]}
 PG17-CHECKPOINTER: {mal: ["select checkpoints_req from pg_stat_bgwriter"], bien: ["select num_requested from pg_stat_checkpointer"]}
 PG17-STAT-STATEMENTS: {mal: ["select blk_read_time from pg_stat_statements"], bien: ["select blk_read_time from pg_stat_database", "select shared_blk_read_time from pg_stat_statements"]}
 PG17-STATTARGET: {mal: ["select attstattarget from pg_attribute"], bien: ["select attname from pg_attribute"]}
 PG17-ICU-LOCALE: {mal: ["select daticulocale from pg_database"], bien: ["select datlocale from pg_database"]}
 PG17-PROGRESO-VACUUM: {mal: ["select num_dead_tuples from pg_stat_progress_vacuum"], bien: ["select n_dead_tup from pg_stat_user_tables"]}
 PG17-SLRU: {mal: ["select * from pg_stat_slru"], bien: ["select * from pg_stat_io"]}
-PG18-CHECKSUMS: {lenguaje: shell, mal: ["initdb -D /datos"], bien: ["initdb --no-data-checksums -D /datos", "# initdb -D /datos"]}
+PG18-CHECKSUMS: {lenguaje: shell, mal: ["initdb -D /datos", "pg_ctl -D /datos initdb"], bien: ["for f in pg_ctl psql initdb createdb; do", "initdb --no-data-checksums -D /datos", "# initdb -D /datos"]}
 PG18-ZONAS-ABREVIADAS: {mal: ["select now() at time zone 'CET'"], bien: ["select now() at time zone 'UTC'", "select now() at time zone 'Europe/Madrid'"]}
 PG18-MD5: {mal: ["set password_encryption = 'md5'", "alter role a password 'md50123456789abcdef0123456789abcdef'"], bien: ["select md5('a')", "set password_encryption = 'scram-sha-256'"]}
-PG18-VACUUM-HERENCIA: {mal: ["vacuum pedidos;", "select 1; analyze pedidos;"], bien: ["explain analyze select 1", "vacuum only pedidos"]}
+PG18-VACUUM-HERENCIA: {mal: ["vacuum pedidos;", "select 1; analyze pedidos;"], bien: ["explain analyze select 1", "vacuum only pedidos", "analyze:"]}
 PG18-COPY-CSV: {mal: ["copy a from '/a.csv' with (format csv)"], bien: ["copy a to '/a.csv' with (format csv)", "copy a from '/a.txt'"]}
 PG18-UNLOGGED-PARTICIONADA: {mal: ["create unlogged table a (d date) partition by range (d)"], bien: ["create unlogged table a (d date); create table b (d date) partition by range (d)"]}
 PG18-TRIGGER-ROL: {mal: ["set local role ana", "set role ana"], bien: ["create role ana"]}
@@ -61,10 +61,20 @@ PG18-MEMORY-CONTEXTS-LEVEL: {mal: ["select level from pg_backend_memory_contexts
 PG19-RADIUS: {lenguaje: conf, mal: ["host all all 0.0.0.0/0 radius radiusservers=a"], bien: ["host all all 0.0.0.0/0 scram-sha-256"]}
 PG19-CONFORMING-STRINGS: {mal: ["set standard_conforming_strings = off"], bien: ["set standard_conforming_strings = on"]}
 PG19-BTREE-GIST-INET: {mal: ["create index on a using gist (ip gist_inet_ops)"], bien: ["create index on a using gist (ip inet_ops)"]}
-PG19-COPY-WHERE: {mal: ["copy a from '/a' where ctid is not null"], bien: ["copy a from '/a' where id > 1", "copy a from '/a'; select 1 from b where ctid is null"]}
+PG19-COPY-WHERE: {mal: ["copy a from '/a' where ctid is not null"], bien: ["copy a from '/a' where id > 1", "copy a from '/a'; select 1 from b where ctid is null", "COPY-ing x from b where ctid is null"]}
 PG19-JSON-ARRAY: {mal: ["select json_array(select 1)"], bien: ["select json_array(1, 2)"]}
 PG19-SYNC-ERROR-COUNT: {mal: ["select sync_error_count from pg_stat_subscription_stats"], bien: ["select apply_error_count from pg_stat_subscription_stats"]}
 PG19-ESPERA-BUFFERPIN: {mal: ["select 1 from pg_stat_activity where wait_event_type = 'BufferPin'"], bien: ["select wait_event from pg_stat_activity"]}
 PG19-ESPERA-BUFFERCONTENT: {mal: ["select 1 from pg_stat_activity where wait_event = 'BufferContent'"], bien: ["select wait_event from pg_stat_activity"]}
 PG19-CROSSTABVIEW: {mal: ["select a, b, c from t \\crosstabview"], bien: ["select * from crosstab('select 1')"]}
 PG19-FUZZYSTRMATCH: {mal: ["select soundex(nombre)"], bien: ["select levenshtein(a, b)"]}
+PG14-SSL-COMPRESION: {mal: ["select compression from pg_stat_ssl"], bien: ["select compression from archivos"]}
+PG15-DATLASTSYSOID: {mal: ["select datlastsysoid from pg_database"], bien: ["select datname from pg_database"]}
+PG15-GEOMETRICAS: {mal: ["select path_center(p)"], bien: ["select center(c)"]}
+PG17-FUNCIONES-ESTADISTICAS: {mal: ["select pg_stat_get_bgwriter_timed_checkpoints()"], bien: ["select pg_stat_get_bgwriter_buf_written_clean()"]}
+PG17-FUNCIONES-INTERNAS: {mal: ["select pg_read_file_old('a')"], bien: ["select pg_read_file('a')"]}
+PG17-EXT-OLD-SNAPSHOT: {mal: ["create extension old_snapshot"], bien: ["set old_snapshot_threshold = 1"]}
+PG18-STAT-IO: {mal: ["select reads * op_bytes from pg_stat_io"], bien: ["select op_bytes from mi_tabla"]}
+PG18-STAT-WAL: {mal: ["select wal_write from pg_stat_wal"], bien: ["select wal_records from pg_stat_wal"]}
+PG18-ATTCACHEOFF: {mal: ["select attcacheoff from pg_attribute"], bien: ["select attname from pg_attribute"]}
+PG19-MULE-INTERNAL: {mal: ["select convert(x, 'MULE_INTERNAL', 'UTF8')", "select mic_to_latin1(1, 2, x, y, 3)"], bien: ["select convert(x, 'LATIN1', 'UTF8')"]}

@@ -112,6 +112,7 @@ cambios:
     confianza: segura
     detectar:
       - patron: '\bbuffers_backend(_fsync)?\b'
+        requiere: '\bpg_stat_bgwriter\b'
   - id: PG17-CHECKPOINTER
     titulo: Los datos de checkpoints pasan a pg_stat_checkpointer
     cambio: pg_stat_bgwriter pierde checkpoints_timed, checkpoints_req, checkpoint_write_time, checkpoint_sync_time y buffers_checkpoint.
@@ -121,6 +122,7 @@ cambios:
     extra: true
     detectar:
       - patron: '\b(checkpoints_timed|checkpoints_req|checkpoint_write_time|checkpoint_sync_time|buffers_checkpoint)\b'
+        requiere: '\bpg_stat_bgwriter\b'
   - id: PG17-STAT-STATEMENTS
     titulo: pg_stat_statements renombra blk_read_time y blk_write_time
     cambio: Pasan a shared_blk_read_time y shared_blk_write_time. En pg_stat_database no cambian.
@@ -162,3 +164,31 @@ cambios:
     confianza: probable
     detectar:
       - patron: '\bpg_stat_(reset_)?slru\b'
+  - id: PG17-FUNCIONES-ESTADISTICAS
+    titulo: Desaparecen funciones internas de estadísticas de bgwriter y checkpoints
+    cambio: Se eliminan pg_stat_get_bgwriter_timed_checkpoints(), pg_stat_get_buf_written_backend() y otras similares.
+    arreglo: Consulta las vistas pg_stat_checkpointer y pg_stat_io.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\bpg_stat_get_(bgwriter_(buf_written|requested|timed)_checkpoints|buf_(fsync|written)_backend|checkpoint_(sync|write)_time)\b'
+  - id: PG17-FUNCIONES-INTERNAS
+    titulo: Desaparecen funciones internas de interval y de adminpack
+    cambio: Se eliminan interval_accum(), interval_accum_inv(), interval_combine(), pg_read_file_old() y pg_rotate_logfile_old().
+    arreglo: Usa sum() y avg() para interval, y pg_read_file() y pg_rotate_logfile() para archivos.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\b(interval_accum|interval_accum_inv|interval_combine|pg_read_file_old|pg_rotate_logfile_old)\b'
+  - id: PG17-EXT-OLD-SNAPSHOT
+    titulo: Desaparece la extensión old_snapshot
+    cambio: Si está instalada, impide actualizar.
+    arreglo: DROP EXTENSION old_snapshot; antes de subir.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\bEXTENSION\s+(IF\s+(NOT\s+)?EXISTS\s+)?"?old_snapshot\b'
+      - consulta: select 'extensión ' || extname, 'versión ' || extversion from pg_extension where extname = 'old_snapshot'

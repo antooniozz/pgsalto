@@ -73,7 +73,7 @@ cambios:
     gravedad: alta
     confianza: probable
     detectar:
-      - patron: '\bCOPY\b[^;]*?\bFROM\b[^;]*?\bWHERE\b[^;]*?\b(ctid|xmin|xmax|cmin|cmax|tableoid)\b'
+      - patron: '\bCOPY\s+[\w"$.{(][^;]{0,400}?\bFROM\b[^;]{0,200}?\bWHERE\b[^;]{0,200}?\b(ctid|xmin|xmax|cmin|cmax|tableoid)\b'
   - id: PG19-JSON-ARRAY
     titulo: json_array() con una consulta sin filas devuelve []
     cambio: Antes devolvía NULL.
@@ -182,6 +182,7 @@ cambios:
     gravedad: alta
     confianza: segura
     detectar:
+      - patron: '\bMULE_INTERNAL\b|\b(mic_to_\w+|\w+_to_mic)\s*\('
       - consulta: |
           select 'base de datos ' || quote_ident(datname), 'codificación MULE_INTERNAL' from pg_database
           where pg_encoding_to_char(encoding) = 'MULE_INTERNAL'

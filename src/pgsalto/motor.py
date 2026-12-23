@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bisect
+import re
 from collections.abc import Iterable
 
 import psycopg
@@ -12,6 +13,8 @@ from .lexico import APP, CADENA, CODIGO, clasificar, vista
 from .modelos import GRAVEDADES, Fuente, Hallazgo, Patron, Regla, Resultado, poner_huellas
 
 VENTANA_SALVO = 5  # líneas alrededor de la coincidencia donde se busca la excepción
+VENTANA_VERSION = 40
+_MIRA_VERSION = re.compile(r"server_version|version_num\b", re.IGNORECASE)
 
 
 class _Texto:
@@ -38,6 +41,13 @@ class _Texto:
 
     def linea(self, pos: int) -> int:
         return bisect.bisect_right(self.inicios, pos)
+
+    def mira_version(self, linea: int) -> bool:
+        """Si el código comprueba la versión del servidor, puede que ya contemple el cambio."""
+        lineas = self.ver("todo").splitlines()
+        if self.fuente.origen == "codigo":
+            lineas = lineas[max(0, linea - 1 - VENTANA_VERSION) : linea + VENTANA_VERSION]
+        return bool(_MIRA_VERSION.search("\n".join(lineas)))
 
     def buscar(self, p: Patron) -> Iterable[tuple[int, str, bool]]:
         if self.grupo not in p.en:
@@ -102,6 +112,8 @@ def analizar(
             for linea, (fragmento, en_cadena) in sorted(lineas.items()):
                 # Dentro de una cadena SQL puede ser SQL dinámico o un simple mensaje.
                 confianza = "probable" if en_cadena and regla.confianza == "segura" else regla.confianza
+                if t.mira_version(linea):
+                    confianza = "revisar"
                 res.hallazgos.append(
                     Hallazgo(regla, t.fuente.origen, t.fuente.lugar, linea, fragmento, confianza)
                 )

@@ -11,7 +11,7 @@ cambios:
       - consulta: |
           select 'servidor', 'data_checksums = off: pg_upgrade fallará con un clúster nuevo por defecto'
           where current_setting('data_checksums') = 'off'
-      - patron: '\binitdb\b'
+      - patron: '\binitdb\b[")]*\s+-|\bpg_ctl\b.*\s(initdb|init)\s*($|-)'
         en: [shell]
         salvo: '--no-data-checksums|--data-checksums|\s-k\b'
   - id: PG18-ZONAS-ABREVIADAS
@@ -45,7 +45,7 @@ cambios:
       consulta: |
         select exists (select 1 from pg_inherits i join pg_class c on c.oid = i.inhparent where c.relkind = 'r')
     detectar:
-      - patron: "(?:^|[;'\"])\\s*(VACUUM|ANALYZE)\\b(?!\\s+ONLY\\b)"
+      - patron: "(?:^|[;'\"])\\s*(VACUUM|ANALYZE)\\b(?!\\s+ONLY\\b|\\s*:)"
         en: [sql, app, shell]
   - id: PG18-COPY-CSV
     titulo: \. ya no marca el final en COPY FROM con CSV
@@ -53,7 +53,7 @@ cambios:
     arreglo: Quita la línea \. de tus CSV y actualiza también psql.
     gravedad: baja
     detectar:
-      - patron: '\bCOPY\b[^;]*?\bFROM\b[^;]*?\bCSV\b'
+      - patron: '\bCOPY\s+[\w"$.{(][^;]{0,400}?\bFROM\b[^;]{0,400}?\bCSV\b'
         en: [sql, app, shell]
   - id: PG18-UNLOGGED-PARTICIONADA
     titulo: No se admiten tablas particionadas UNLOGGED
@@ -131,3 +131,32 @@ cambios:
           where o.opcname in ('tsvector_ops', 'gin_trgm_ops', 'gist_trgm_ops') and i.indrelid >= 16384
             and exists (select 1 from pg_database where datname = current_database() and datlocprovider <> 'c')
         desde: 15
+  - id: PG18-STAT-IO
+    titulo: pg_stat_io pierde op_bytes
+    cambio: La sustituyen read_bytes, write_bytes y extend_bytes.
+    arreglo: Usa las columnas nuevas en lugar de multiplicar por op_bytes.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\bop_bytes\b'
+        requiere: '\bpg_stat_io\b'
+  - id: PG18-STAT-WAL
+    titulo: pg_stat_wal pierde los datos de escritura y sincronización
+    cambio: Desaparecen wal_write, wal_sync, wal_write_time y wal_sync_time.
+    arreglo: Consulta pg_stat_io con object = 'wal'.
+    gravedad: alta
+    confianza: probable
+    extra: true
+    detectar:
+      - patron: '\bwal_(write|sync)(_time)?\b'
+        requiere: '\bpg_stat_wal\b'
+  - id: PG18-ATTCACHEOFF
+    titulo: pg_attribute pierde attcacheoff
+    cambio: La columna deja de existir.
+    arreglo: Quita la columna de la consulta.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\battcacheoff\b'

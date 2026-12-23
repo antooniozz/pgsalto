@@ -127,7 +127,13 @@ cambios:
         en: [conf, shell]
   - id: PG14-SSL-COMPRESION
     titulo: Desaparece la compresión SSL
-    cambio: Ya estaba desactivada por defecto.
+    cambio: Ya estaba desactivada por defecto. También desaparece la columna compression de pg_stat_ssl.
+    arreglo: Quita la columna de la consulta.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - patron: '\bcompression\b'
+        requiere: '\bpg_stat_ssl\b'
   - id: PG14-PROTOCOLO-2
     titulo: Desaparece la versión 2 del protocolo
     cambio: Solo afecta a clientes anteriores a PostgreSQL 7.4.

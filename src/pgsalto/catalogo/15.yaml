@@ -31,7 +31,7 @@ cambios:
     gravedad: alta
     confianza: segura
     detectar:
-      - patron: '\bplpython2?u\b'
+      - patron: '(?:\b|_)plpython2?u\b'
         en: [sql, app, shell]
       - consulta: |
           select 'función ' || p.oid::regprocedure::text, 'lenguaje ' || l.lanname
@@ -197,3 +197,21 @@ cambios:
   - id: PG15-CUSTOM-SCAN
     titulo: Los custom scan deben indicar si admiten proyecciones
     cambio: Solo afecta a extensiones en C.
+  - id: PG15-DATLASTSYSOID
+    titulo: pg_database pierde datlastsysoid
+    cambio: La columna deja de existir.
+    arreglo: Quita la columna. Para distinguir objetos propios, compara el oid con 16384.
+    gravedad: alta
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\bdatlastsysoid\b'
+  - id: PG15-GEOMETRICAS
+    titulo: Desaparecen funciones geométricas que nunca se implementaron
+    cambio: Son close_lb(), close_sl(), dist_bl(), dist_lb() y path_center().
+    arreglo: Quita esas llamadas.
+    gravedad: baja
+    confianza: segura
+    extra: true
+    detectar:
+      - patron: '\b(close_lb|close_sl|dist_bl|dist_lb|path_center)\s*\('
