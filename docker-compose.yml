@@ -1,0 +1,12 @@
+# Bases de datos de ejemplo. Solo escuchan en tu ordenador.
+name: pgsalto
+services:
+  origen:
+    image: postgres:14-alpine
+    environment: { POSTGRES_PASSWORD: ejemplo, POSTGRES_DB: tienda }
+    ports: ["127.0.0.1:55414:5432"]
+    volumes: ["./ejemplo/bd.sql:/docker-entrypoint-initdb.d/bd.sql:ro"]
+  seguimiento:
+    image: postgres:18-alpine
+    environment: { POSTGRES_PASSWORD: ejemplo, POSTGRES_DB: pgsalto }
+    ports: ["127.0.0.1:55418:5432"]

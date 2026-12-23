@@ -1,0 +1,127 @@
+version: 16
+fuente: https://www.postgresql.org/docs/16/release-16.html
+cambios:
+  - id: PG16-CURSOR-NOMBRE
+    titulo: El nombre de un cursor PL/pgSQL ya no coincide con el de su variable
+    cambio: El valor se asigna al hacer OPEN y es un nombre generado. Falla el código que hace FETCH desde fuera usando el nombre de la variable.
+    arreglo: "Asigna el nombre antes de abrir el cursor, por ejemplo: mi_cursor := 'mi_cursor'; OPEN mi_cursor;"
+    gravedad: alta
+    confianza: probable
+    detectar:
+      - patron: '\b\w+\s+((NO\s+)?SCROLL\s+)?CURSOR\s*(\([^)]*\)\s*)?(FOR|IS)\b'
+        en: [sql]
+        zona: codigo
+        requiere: '\bRETURNS\s+(SETOF\s+)?refcursor\b|\bOUT\s+\w+\s+refcursor\b'
+  - id: PG16-NULLS-NOT-DISTINCT-PK
+    titulo: Una clave primaria no puede usar un índice NULLS NOT DISTINCT
+    cambio: Se rechaza al crear la clave.
+    arreglo: Crea el índice de la clave primaria sin NULLS NOT DISTINCT.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select 'índice ' || indexrelid::regclass::text, 'clave primaria con NULLS NOT DISTINCT'
+          from pg_index where indisprimary and indnullsnotdistinct
+        desde: 15
+  - id: PG16-REINDEX-DATABASE
+    titulo: REINDEX DATABASE ya no incluye los catálogos del sistema
+    cambio: También cambia el programa reindexdb.
+    arreglo: Añade REINDEX SYSTEM (o reindexdb --system) si los necesitas.
+    gravedad: baja
+    confianza: segura
+    detectar:
+      - patron: '\bREINDEX\s+(\([^)]*\)\s*)?DATABASE\b'
+        en: [sql, app, shell]
+      - patron: '\breindexdb\b'
+        en: [shell]
+        salvo: '--system'
+  - id: PG16-GENERATED-HERENCIA
+    titulo: Columnas GENERATED en tablas heredadas o particionadas
+    cambio: La columna debe ser generada tanto en la tabla madre como en sus hijas.
+    arreglo: Iguala la definición de la columna en la madre y en las hijas.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select 'columna ' || h.attrelid::regclass::text || '.' || h.attname, 'distinta en ' || m.attrelid::regclass::text
+          from pg_inherits i join pg_attribute m on m.attrelid = i.inhparent and m.attnum > 0 and not m.attisdropped
+          join pg_attribute h on h.attrelid = i.inhrelid and h.attname = m.attname
+          where (m.attgenerated = '') <> (h.attgenerated = '')
+  - id: PG16-WALINSPECT
+    titulo: pg_walinspect pierde las funciones till_end_of_wal
+    cambio: Se eliminan pg_get_wal_records_info_till_end_of_wal() y pg_get_wal_stats_till_end_of_wal().
+    arreglo: Usa pg_get_wal_records_info() o pg_get_wal_stats() con un LSN final.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\bpg_get_wal_(records_info|stats)_till_end_of_wal\b'
+  - id: PG16-FORCE-PARALLEL
+    titulo: force_parallel_mode pasa a llamarse debug_parallel_query
+    cambio: El nombre anterior deja de existir.
+    arreglo: Cambia el nombre.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - parametro: [force_parallel_mode]
+  - id: PG16-VISTAS-ON-SELECT
+    titulo: No se pueden crear vistas con reglas ON SELECT
+    cambio: CREATE RULE ... ON SELECT sobre una tabla deja de convertirla en vista.
+    arreglo: Usa CREATE VIEW.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\bCREATE\s+(OR\s+REPLACE\s+)?RULE\s+\S+\s+AS\s+ON\s+SELECT\b'
+  - id: PG16-DEFER-CLEANUP
+    titulo: Desaparece vacuum_defer_cleanup_age
+    cambio: Si sigue en la configuración, el servidor no arranca.
+    arreglo: Usa hot_standby_feedback o ranuras de replicación.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - parametro: [vacuum_defer_cleanup_age]
+  - id: PG16-PROMOTE-TRIGGER
+    titulo: Desaparece promote_trigger_file
+    cambio: Si sigue en la configuración, el servidor no arranca.
+    arreglo: Usa pg_ctl promote o pg_promote().
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - parametro: [promote_trigger_file]
+  - id: PG16-LC-COLLATE
+    titulo: Desaparecen las variables lc_collate y lc_ctype
+    cambio: Eran de solo lectura. SHOW lc_collate y current_setting('lc_collate') dan error.
+    arreglo: Lee datcollate y datctype en pg_database.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: "\\bSHOW\\s+(lc_collate|lc_ctype)\\b|\\bcurrent_setting\\s*\\(\\s*'(lc_collate|lc_ctype)'"
+        en: [sql, app, shell]
+  - id: PG16-HERENCIA-GRANT
+    titulo: La herencia de permisos se fija al hacer GRANT
+    cambio: Cambiar después INHERIT o NOINHERIT en un rol ya no afecta a sus pertenencias anteriores.
+    arreglo: Comprueba estos roles y usa GRANT ... WITH INHERIT TRUE o FALSE.
+    gravedad: media
+    detectar:
+      - consulta: |
+          select distinct 'rol ' || r.rolname, 'NOINHERIT y miembro de otros roles'
+          from pg_roles r join pg_auth_members m on m.member = r.oid where not r.rolinherit
+      - patron: '\bALTER\s+ROLE\s+\S+\s+(WITH\s+)?(NO)?INHERIT\b'
+  - id: PG16-CREATEROLE
+    titulo: CREATEROLE tiene menos poder
+    cambio: Para modificar otro rol hace falta ADMIN OPTION sobre él, y solo se dan atributos que se tienen.
+    arreglo: Da ADMIN OPTION a estos roles sobre los que deban administrar.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - consulta: |
+          select 'rol ' || rolname, 'CREATEROLE sin ser superusuario'
+          from pg_roles where rolcreaterole and not rolsuper and oid >= 16384
+  - id: PG16-POSTMASTER
+    titulo: Desaparece el enlace postmaster
+    cambio: Hay que ejecutar postgres.
+    arreglo: Cambia postmaster por postgres.
+    gravedad: alta
+    confianza: probable
+    detectar:
+      - patron: '(?<![\w.])(?:\S*/)?postmaster\s+-'
+        en: [shell]

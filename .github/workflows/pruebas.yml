@@ -1,0 +1,28 @@
+name: Pruebas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    env:
+      PGSALTO_PRUEBA_BD: postgresql://postgres:ejemplo@127.0.0.1:55414/tienda
+      PGSALTO_PRUEBA_SEGUIMIENTO: postgresql://postgres:ejemplo@127.0.0.1:55418/pgsalto
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: docker compose up -d
+      - run: pip install -e '.[dev]'
+      - run: ruff check .
+      - name: Esperar a las bases de datos
+        run: |
+          for puerto in 55414 55418; do
+            timeout 60 sh -c "until pg_isready -h 127.0.0.1 -p $puerto; do sleep 1; done"
+          done
+      - run: pytest -q

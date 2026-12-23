@@ -1,0 +1,187 @@
+version: 19
+fuente: https://www.postgresql.org/docs/19/release-19.html
+cambios:
+  - id: PG19-AVISO-CADUCIDAD
+    titulo: Aviso cuando la contraseña está a punto de caducar
+    cambio: Por defecto avisa siete días antes (password_expiration_warning_threshold). Puede sorprender a programas que traten los avisos como errores.
+    arreglo: Comprueba cómo tratan los avisos las aplicaciones que usan estos roles.
+    gravedad: info
+    detectar:
+      - consulta: |
+          select 'rol ' || rolname, 'caduca el ' || rolvaliduntil::date from pg_roles
+          where rolcanlogin and rolvaliduntil is not null and rolvaliduntil <> 'infinity'
+  - id: PG19-MD5-AVISO
+    titulo: Aviso al entrar con una contraseña MD5
+    cambio: Cada inicio de sesión correcto con MD5 muestra un aviso.
+    arreglo: Pasa esas contraseñas a SCRAM.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - consulta: select 'rol ' || rolname, 'contraseña guardada en MD5' from pg_authid where rolpassword like 'md5%'
+  - id: PG19-RADIUS
+    titulo: Desaparece la autenticación RADIUS
+    cambio: Las líneas radius de pg_hba.conf dejan de ser válidas.
+    arreglo: Cambia a LDAP, GSSAPI, certificados, OAuth o SCRAM.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '^\s*(host\w*|local)\s.*\sradius\b'
+        en: [conf]
+      - consulta: |
+          select 'pg_hba.conf, línea ' || line_number, 'método radius' from pg_hba_file_rules where auth_method = 'radius'
+  - id: PG19-CONFORMING-STRINGS
+    titulo: standard_conforming_strings siempre está activado
+    cambio: No se puede desactivar, y escape_string_warning desaparece. Un volcado hecho con el valor off no se cargará bien.
+    arreglo: Quita ambos parámetros y usa E'...' en las cadenas con barras invertidas.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: "\\bstandard_conforming_strings\\s*(=|\\bTO\\b)\\s*'?(off|false|no|0)\\b"
+        en: [sql, app, shell, conf]
+      - parametro: [escape_string_warning]
+      - consulta: |
+          select 'servidor', 'standard_conforming_strings = off' where current_setting('standard_conforming_strings') = 'off'
+  - id: PG19-NOMBRES-SALTOS
+    titulo: Nombres de bases, roles o tablespaces con saltos de línea
+    cambio: pg_upgrade rechaza el clúster si hay alguno.
+    arreglo: Cambia el nombre antes de subir.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select tipo || ' ' || quote_ident(nombre), 'contiene un salto de línea' from (
+            select 'base de datos' as tipo, datname::text as nombre from pg_database
+            union all select 'rol', rolname::text from pg_roles
+            union all select 'tablespace', spcname::text from pg_tablespace) x
+          where nombre ~ E'[\r\n]'
+  - id: PG19-BTREE-GIST-INET
+    titulo: Índices btree_gist sobre inet o cidr
+    cambio: Pueden omitir filas que deberían salir. pg_upgrade rechaza el clúster si existen.
+    arreglo: Elimínalos antes de subir y créalos después con la clase inet_ops de GiST.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select distinct 'índice ' || i.indexrelid::regclass::text, 'usa ' || o.opcname
+          from pg_index i cross join unnest(i.indclass::oid[]) k join pg_opclass o on o.oid = k
+          where o.opcname in ('gist_inet_ops', 'gist_cidr_ops')
+      - patron: '\b(gist_inet_ops|gist_cidr_ops)\b'
+  - id: PG19-COPY-WHERE
+    titulo: COPY FROM ... WHERE no admite columnas del sistema
+    cambio: Afecta a ctid, xmin, xmax, cmin, cmax y tableoid.
+    arreglo: Filtra por columnas normales.
+    gravedad: alta
+    confianza: probable
+    detectar:
+      - patron: '\bCOPY\b[^;]*?\bFROM\b[^;]*?\bWHERE\b[^;]*?\b(ctid|xmin|xmax|cmin|cmax|tableoid)\b'
+  - id: PG19-JSON-ARRAY
+    titulo: json_array() con una consulta sin filas devuelve []
+    cambio: Antes devolvía NULL.
+    arreglo: Revisa los COALESCE e IS NULL sobre ese resultado.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - patron: '\bjson_array\s*\(\s*(SELECT|WITH)\b'
+  - id: PG19-FDW-READ-ONLY
+    titulo: postgres_fdw respeta las transacciones READ ONLY
+    cambio: Una transacción de solo lectura ya no puede modificar datos a través de postgres_fdw.
+    arreglo: Revisa funciones y vistas que escriban en tablas remotas desde transacciones de solo lectura.
+    gravedad: baja
+    detectar:
+      - consulta: select 'extensión ' || extname, 'versión ' || extversion from pg_extension where extname = 'postgres_fdw'
+  - id: PG19-MAX-LOCKS
+    titulo: max_locks_per_transaction cambia de escala
+    cambio: Pasa de 64 a 128 por defecto. Un valor fijado a mano debe duplicarse para tener la misma capacidad.
+    arreglo: Duplica tu valor actual.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - parametro: [max_locks_per_transaction]
+  - id: PG19-IO-WORKERS
+    titulo: Desaparece io_workers
+    cambio: Lo sustituyen cuatro parámetros. Si sigue en la configuración, el servidor no arranca.
+    arreglo: Quítalo y revisa los nuevos parámetros io_*_workers en la documentación.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - parametro: [io_workers]
+  - id: PG19-JIT
+    titulo: JIT viene desactivado
+    cambio: Las consultas analíticas grandes pueden ir más lentas si dependían de él.
+    arreglo: Mide tus consultas pesadas y activa jit = on si lo necesitas.
+    gravedad: info
+    detectar:
+      - consulta: select 'servidor', 'jit = on en la versión actual' where current_setting('jit') = 'on'
+  - id: PG19-VACUUM-PARALELO
+    titulo: El VACUUM paralelo comparte el límite de coste
+    cambio: Puede ir más lento si usas trabajadores en paralelo y vacuum_cost_delay.
+  - id: PG19-SYNC-ERROR-COUNT
+    titulo: pg_stat_subscription_stats renombra sync_error_count
+    cambio: Pasa a sync_table_error_count.
+    arreglo: Cambia el nombre.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\bsync_error_count\b'
+  - id: PG19-ESPERA-BUFFERPIN
+    titulo: Cambia el evento de espera BufferPin
+    cambio: El tipo BUFFERPIN (BufferPin en pg_stat_activity) pasa a BUFFER, y el evento BufferPin a BufferCleanup.
+    arreglo: Actualiza las consultas de monitorización.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: '\bBufferPin\b'
+  - id: PG19-ESPERA-BUFFERCONTENT
+    titulo: Desaparece el evento de espera BufferContent
+    cambio: Lo sustituyen BufferShared, BufferShareExclusive y BufferExclusive.
+    arreglo: Actualiza las consultas de monitorización.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: '\bBufferContent\b'
+  - id: PG19-INDEXAM
+    titulo: Los métodos de acceso a índices usan una estructura estática
+    cambio: Solo afecta a extensiones en C. Actualiza las que tengas.
+  - id: PG19-HOOK-RELATION-INFO
+    titulo: Desaparece get_relation_info_hook
+    cambio: Lo sustituye build_simple_rel_hook. Solo afecta a extensiones en C.
+  - id: PG19-CROSSTABVIEW
+    titulo: \crosstabview respeta \pset null
+    cambio: Puede cambiar la salida de scripts de psql.
+    arreglo: Revisa los scripts que procesen esa salida.
+    gravedad: baja
+    detectar:
+      - patron: '\\crosstabview\b'
+        en: [sql, shell]
+  - id: PG19-BUSQUEDA-TEXTO
+    titulo: La búsqueda de texto usa el proveedor de la base de datos
+    cambio: Con ICU o builtin pueden cambiar los resultados de la búsqueda de texto y de pg_trgm.
+    arreglo: Después de pg_upgrade, reindexa esos índices y vuelve a calcular los tsvector guardados.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - consulta: |
+          select distinct 'índice ' || i.indexrelid::regclass::text, 'usa ' || o.opcname
+          from pg_index i cross join unnest(i.indclass::oid[]) k join pg_opclass o on o.oid = k
+          where o.opcname in ('tsvector_ops', 'gin_trgm_ops', 'gist_trgm_ops') and i.indrelid >= 16384
+            and exists (select 1 from pg_database where datname = current_database() and datlocprovider <> 'c')
+        desde: 15
+  - id: PG19-FUZZYSTRMATCH
+    titulo: fuzzystrmatch trata distinto los caracteres no ASCII
+    cambio: Cambia el resultado de soundex(), metaphone(), difference() y dmetaphone() con acentos y eñes.
+    arreglo: Reindexa los índices que las usen y compara resultados con nombres acentuados.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - patron: '\b(soundex|metaphone|dmetaphone|dmetaphone_alt|difference)\s*\('
+        en: [sql, app]
+  - id: PG19-MULE-INTERNAL
+    titulo: Desaparece la codificación MULE_INTERNAL
+    cambio: Las bases que la usen deben volcarse y restaurarse con otra.
+    arreglo: Restaura en una base UTF8.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select 'base de datos ' || quote_ident(datname), 'codificación MULE_INTERNAL' from pg_database
+          where pg_encoding_to_char(encoding) = 'MULE_INTERNAL'

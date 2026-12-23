@@ -1,0 +1,86 @@
+"""Lee los objetos de una base de datos. Nunca escribe: la sesión se abre en solo lectura."""
+
+from __future__ import annotations
+
+import psycopg
+
+from .modelos import Consulta, ErrorPgsalto, Fuente
+
+_PROPIOS = """
+  n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%%'
+  and not exists (select 1 from pg_depend e where e.objid = {oid} and e.deptype = 'e')
+"""
+
+_FUNCIONES = f"""
+select case p.prokind when 'p' then 'procedimiento ' else 'función ' end
+       || format('%%I.%%I(%%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)),
+       l.lanname, case when l.lanname in ('sql', 'plpgsql') then pg_get_functiondef(p.oid) else p.prosrc end
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+where p.prokind in ('f', 'p', 'w') and l.lanname not in ('c', 'internal') and {_PROPIOS.format(oid="p.oid")}
+order by 1
+"""
+
+_OTROS = f"""
+select case c.relkind when 'm' then 'vista materializada ' else 'vista ' end || format('%%I.%%I', n.nspname, c.relname),
+       'sql', pg_get_viewdef(c.oid)
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('v', 'm') and {_PROPIOS.format(oid="c.oid")}
+union all
+select 'trigger ' || format('%%I en %%I.%%I', t.tgname, n.nspname, c.relname), 'sql', pg_get_triggerdef(t.oid)
+from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+where not t.tgisinternal and {_PROPIOS.format(oid="c.oid")}
+union all
+select 'índice ' || format('%%I.%%I', n.nspname, c.relname), 'sql', pg_get_indexdef(c.oid)
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('i', 'I') and {_PROPIOS.format(oid="c.oid")}
+union all
+select 'restricción ' || format('%%I en %%I.%%I', k.conname, n.nspname, c.relname), 'sql', pg_get_constraintdef(k.oid)
+from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace
+where k.contype in ('c', 'x') and {_PROPIOS.format(oid="c.oid")}
+union all
+select 'valor por defecto de ' || format('%%I.%%I.%%I', n.nspname, c.relname, a.attname), 'sql',
+       pg_get_expr(d.adbin, d.adrelid)
+from pg_attrdef d join pg_class c on c.oid = d.adrelid join pg_namespace n on n.oid = c.relnamespace
+join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+where {_PROPIOS.format(oid="c.oid")}
+union all
+select 'regla ' || format('%%I en %%I.%%I', r.rulename, n.nspname, c.relname), 'sql', pg_get_ruledef(r.oid)
+from pg_rewrite r join pg_class c on c.oid = r.ev_class join pg_namespace n on n.oid = c.relnamespace
+where r.rulename <> '_RETURN' and {_PROPIOS.format(oid="c.oid")}
+order by 1
+"""
+
+_LENGUAJES = {"sql": "sql", "plpgsql": "sql", "plv8": "js"}
+
+
+class BaseDatos:
+    def __init__(self, dsn: str):
+        try:
+            self.con = psycopg.connect(
+                dsn,
+                autocommit=True,
+                connect_timeout=10,
+                options="-c default_transaction_read_only=on -c statement_timeout=60000",
+                application_name="pgsalto",
+            )
+        except psycopg.Error as e:
+            raise ErrorPgsalto(f"No se pudo conectar a la base de datos: {e}") from e
+        self.version = self.con.info.server_version // 10000
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.con.close()
+
+    def objetos(self) -> list[Fuente]:
+        # Pasar un diccionario hace que psycopg trate %% igual en todas las consultas.
+        filas = self.con.execute(_FUNCIONES, {}).fetchall() + self.con.execute(_OTROS, {}).fetchall()
+        return [
+            Fuente("bd", lugar, "python" if leng.startswith("plpython") else _LENGUAJES.get(leng, "otro"), texto)
+            for lugar, leng, texto in filas
+            if texto
+        ]
+
+    def consultar(self, c: Consulta) -> list[tuple]:
+        return self.con.execute(c.sql, c.params).fetchall()

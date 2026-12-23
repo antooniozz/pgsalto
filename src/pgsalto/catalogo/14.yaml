@@ -1,0 +1,174 @@
+version: 14
+fuente: https://www.postgresql.org/docs/14/release-14.html
+cambios:
+  - id: PG14-FUNCIONES-ARRAY
+    titulo: Agregados y operadores propios basados en funciones de array
+    cambio: array_append(), array_cat(), array_position() y similares cambian anyarray por anycompatiblearray. Los objetos que citan la firma antigua impiden actualizar.
+    arreglo: Elimina esos agregados u operadores antes de subir y créalos después con anycompatiblearray.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select 'agregado ' || aggfnoid::regprocedure::text, 'usa ' || aggtransfn::text
+          from pg_aggregate where aggfnoid::oid >= 16384
+            and aggtransfn::text in ('array_append', 'array_prepend', 'array_cat')
+          union all
+          select 'operador ' || oid::regoperator::text, 'usa ' || oprcode::text
+          from pg_operator where oid >= 16384 and oprcode::text in ('array_append', 'array_prepend', 'array_cat',
+            'array_position', 'array_positions', 'array_remove', 'array_replace', 'width_bucket')
+      - patron: '\b(SFUNC|PROCEDURE|FUNCTION)\s*=\s*(pg_catalog\.)?(array_append|array_prepend|array_cat|array_positions?|array_remove|array_replace|width_bucket)\b'
+  - id: PG14-OPERADORES-CONTENCION
+    titulo: Desaparecen los operadores de contención @ y ~
+    cambio: Se eliminan en tipos geométricos, cube, hstore, intarray y seg. Hay que usar @> y <@. No se detecta solo porque @ y ~ tienen otros usos válidos.
+  - id: PG14-TO-TSQUERY
+    titulo: to_tsquery() y websearch_to_tsquery() interpretan distinto los tokens descartados
+    cambio: Textos con guiones bajos o símbolos entre comillas generan otra consulta y pueden devolver otros resultados.
+    arreglo: Compara resultados de búsqueda con textos que lleven guiones bajos y símbolos.
+    gravedad: baja
+    detectar:
+      - patron: '\b(websearch_)?to_tsquery\s*\('
+  - id: PG14-WEBSEARCH-ADYACENTES
+    titulo: websearch_to_tsquery() con varios tokens descartados seguidos
+    cambio: Dentro de comillas se tratan como un solo separador, no como varios.
+  - id: PG14-EXTRACT-NUMERIC
+    titulo: EXTRACT() devuelve numeric en lugar de double precision
+    cambio: Cambia el tipo del resultado, y EXTRACT sobre un date da error con unidades que no tiene, como hour.
+    arreglo: Revisa funciones que declaran double precision y código que compara el tipo. date_part() conserva el comportamiento anterior.
+    gravedad: baja
+    detectar:
+      - patron: '\bEXTRACT\s*\('
+  - id: PG14-VAR-SAMP-NAN
+    titulo: var_samp() y stddev_samp() con un único NaN
+    cambio: Con numeric devuelven NULL en lugar de NaN.
+  - id: PG14-HAS-COLUMN-PRIVILEGE
+    titulo: has_column_privilege() con columnas que no existen
+    cambio: Si se consulta por número de columna, devuelve false en lugar de un error.
+  - id: PG14-VENTANAS-INFINITAS
+    titulo: Rangos infinitos en funciones de ventana
+    cambio: Los marcos con 'inf' PRECEDING o FOLLOWING daban resultados incorrectos y se han corregido.
+  - id: PG14-FACTORIAL-OPERADORES
+    titulo: Desaparecen los operadores de factorial ! y !!
+    cambio: También se elimina numeric_fac(). La función factorial() sigue disponible.
+    arreglo: Usa factorial(n).
+    gravedad: alta
+    confianza: probable
+    detectar:
+      - patron: '\bnumeric_fac\s*\('
+      - patron: '(?<=[\w)])\s*!(?=\s*(?:[;,)]|FROM\b|AS\b))|!!\s*[\w(]'
+        en: [sql]
+        zona: codigo
+  - id: PG14-FACTORIAL-NEGATIVOS
+    titulo: factorial() rechaza números negativos
+    cambio: Antes devolvía 1 y ahora da error.
+    arreglo: Valida el número antes de llamar a factorial().
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: '\bfactorial\s*\(\s*-'
+  - id: PG14-OPERADORES-POSTFIJOS
+    titulo: Ya no se admiten operadores postfijos
+    cambio: Los operadores propios que van detrás del operando impiden actualizar.
+    arreglo: Sustitúyelos por una función y elimínalos antes de subir.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select 'operador ' || oid::regoperator::text, 'operador postfijo' from pg_operator
+          where oprright = 0 and oid >= 16384
+  - id: PG14-REGEX-DW
+    titulo: \D y \W pueden coincidir con saltos de línea
+    cambio: Afecta al modo de expresiones regulares sensible a saltos de línea. [^[:digit:]] y [^[:word:]] conservan lo anterior.
+  - id: PG14-REGEX-REFERENCIAS
+    titulo: Las referencias hacia atrás en expresiones regulares ignoran restricciones
+    cambio: En (^\d+).*\1 la restricción ^ solo se aplica en el grupo original.
+  - id: PG14-REGEX-RANGO-W
+    titulo: \w no puede ser extremo de un rango en una expresión regular
+    cambio: Antes se aceptaba con resultados inesperados y ahora da error.
+  - id: PG14-PARAMETROS-PROPIOS
+    titulo: Nombres de parámetros propios más estrictos
+    cambio: Solo se admiten caracteres válidos en identificadores SQL sin comillas, así que app.mi-clave deja de valer.
+    arreglo: Renombra el parámetro con letras, números y guiones bajos.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: "\\b(set_config|current_setting)\\s*\\(\\s*'\\w+\\.\\w*-[\\w-]*'"
+  - id: PG14-PASSWORD-ENCRYPTION
+    titulo: Las contraseñas nuevas se guardan con SCRAM por defecto
+    cambio: password_encryption pasa de md5 a scram-sha-256. Los clientes antiguos sin SCRAM no podrán entrar con contraseñas nuevas, y los valores on, true o 1 ya no valen.
+    arreglo: Comprueba que tus controladores admiten SCRAM y quita los valores booleanos.
+    gravedad: media
+    detectar:
+      - patron: '\bpassword_encryption\b'
+        en: [sql, app, shell, conf]
+  - id: PG14-VACUUM-CLEANUP-SCALE
+    titulo: Desaparece vacuum_cleanup_index_scale_factor
+    cambio: No tenía efecto desde la 13.3. Si sigue en la configuración, el servidor no arranca.
+    arreglo: Quítalo de la configuración.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - parametro: [vacuum_cleanup_index_scale_factor]
+  - id: PG14-OPERATOR-PRECEDENCE
+    titulo: Desaparece operator_precedence_warning
+    cambio: Si sigue en la configuración, el servidor no arranca.
+    arreglo: Quítalo de la configuración.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - parametro: [operator_precedence_warning]
+  - id: PG14-CLIENTCERT
+    titulo: clientcert solo admite verify-ca y verify-full
+    cambio: Los valores 1, 0 y no-verify de pg_hba.conf dejan de ser válidos.
+    arreglo: Cambia clientcert=1 por verify-ca o verify-full, y elimina la opción donde fuera 0 o no-verify.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\bclientcert\s*=\s*"?(0|1|no-verify)\b'
+        en: [conf, shell]
+  - id: PG14-SSL-COMPRESION
+    titulo: Desaparece la compresión SSL
+    cambio: Ya estaba desactivada por defecto.
+  - id: PG14-PROTOCOLO-2
+    titulo: Desaparece la versión 2 del protocolo
+    cambio: Solo afecta a clientes anteriores a PostgreSQL 7.4.
+  - id: PG14-CREATE-LANGUAGE
+    titulo: El nombre del lenguaje no puede ir entre comillas simples
+    cambio: Afecta a CREATE LANGUAGE y DROP LANGUAGE.
+    arreglo: Quita las comillas simples.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: "\\b(CREATE|DROP)\\s+((OR\\s+REPLACE|TRUSTED|PROCEDURAL)\\s+)*LANGUAGE\\s+(IF\\s+EXISTS\\s+)?'"
+  - id: PG14-TIPOS-SECUENCIAS
+    titulo: Secuencias y tablas TOAST ya no tienen tipo compuesto
+    cambio: Solo afecta a código que use una secuencia como tipo de dato.
+  - id: PG14-ECPG-COMILLAS
+    titulo: ecpg trata bien las comillas dobladas
+    cambio: Solo afecta a programas en C que usen ecpg.
+  - id: PG14-INTARRAY-GIST
+    titulo: Los operadores <@ y @> de intarray ya no usan índices GiST
+    cambio: Los índices creados solo para <@ dejan de servir.
+    arreglo: Mira si el índice se sigue usando y elimínalo si no.
+    gravedad: baja
+    detectar:
+      - consulta: |
+          select 'índice ' || i.indexrelid::regclass::text, 'usa ' || o.opcname
+          from pg_index i cross join unnest(i.indclass::oid[]) k join pg_opclass o on o.oid = k
+          where o.opcname in ('gist__int_ops', 'gist__intbig_ops')
+  - id: PG14-PG-STANDBY
+    titulo: Desaparece pg_standby
+    cambio: Se elimina el programa pg_standby.
+    arreglo: Usa standby_mode nativo con restore_command y streaming replication.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\bpg_standby\b'
+        en: [shell, conf]
+  - id: PG14-NORMAL-RAND
+    titulo: normal_rand() rechaza un número de filas negativo
+    cambio: Es una función de la extensión tablefunc.
+    arreglo: Pasa un número de filas positivo.
+    gravedad: baja
+    confianza: segura
+    detectar:
+      - patron: '\bnormal_rand\s*\(\s*-'

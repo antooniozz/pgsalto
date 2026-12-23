@@ -1,0 +1,199 @@
+version: 15
+fuente: https://www.postgresql.org/docs/15/release-15.html
+cambios:
+  - id: PG15-ESQUEMA-PUBLIC
+    titulo: Los usuarios normales ya no pueden crear objetos en public
+    cambio: Se aplica a bases de datos nuevas. Con pg_upgrade o al restaurar un volcado se conservan los permisos anteriores.
+    arreglo: Tras crear la base, da permiso de forma explícita (GRANT CREATE ON SCHEMA public TO tu_usuario) o usa un esquema propio.
+    gravedad: media
+    detectar:
+      - patron: '\bCREATE\s+DATABASE\b|\bcreatedb\s+[\w$"-]'
+        en: [sql, app, shell]
+  - id: PG15-DUENO-PUBLIC
+    titulo: El dueño de public pasa a ser pg_database_owner
+    cambio: Solo en bases de datos nuevas. El dueño de cada base puede administrar su esquema public.
+  - id: PG15-BACKUP-EXCLUSIVO
+    titulo: Desaparecen pg_start_backup() y pg_stop_backup()
+    cambio: Pasan a llamarse pg_backup_start() y pg_backup_stop(), sin modo exclusivo. pg_backup_start_time() y pg_is_in_backup() se eliminan.
+    arreglo: Usa pg_backup_start() y pg_backup_stop() en la misma sesión y guarda el backup_label que devuelve la segunda. Mejor aún, pg_basebackup.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\b(pg_start_backup|pg_stop_backup|pg_backup_start_time|pg_is_in_backup)\b'
+        en: [sql, app, shell]
+  - id: PG15-HASH-MEM
+    titulo: hash_mem_multiplier sube a 2.0 por defecto
+    cambio: Las operaciones con hash pueden usar el doble de work_mem. Vigila la memoria.
+  - id: PG15-PLPYTHON2
+    titulo: Desaparecen plpython2u y plpythonu
+    cambio: Python 2 ya no está soportado.
+    arreglo: Pasa las funciones a plpython3u y revisa la sintaxis de Python 2.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\bplpython2?u\b'
+        en: [sql, app, shell]
+      - consulta: |
+          select 'función ' || p.oid::regprocedure::text, 'lenguaje ' || l.lanname
+          from pg_proc p join pg_language l on l.oid = p.prolang
+          where l.lanname in ('plpythonu', 'plpython2u') and p.oid >= 16384
+            and p.proname not like 'plpython%\_handler' and p.proname not like 'plpython%\_validator'
+  - id: PG15-ARRAY-TO-TSVECTOR
+    titulo: array_to_tsvector() rechaza elementos vacíos
+    cambio: Los lexemas vacíos ya guardados pueden hacer fallar el volcado y la restauración.
+    arreglo: Filtra las cadenas vacías, por ejemplo con array_remove(x, ''), y busca lexemas vacíos ya guardados.
+    gravedad: media
+    detectar:
+      - patron: '\barray_to_tsvector\s*\('
+  - id: PG15-CHR-NEGATIVO
+    titulo: chr() rechaza números negativos
+    cambio: Ahora da error.
+    arreglo: Valida el número antes de llamar a chr().
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: '\bchr\s*\(\s*-'
+  - id: PG15-VISTA-COLLATION
+    titulo: CREATE OR REPLACE VIEW no puede cambiar la ordenación de una columna
+    cambio: Hay que borrar la vista y crearla de nuevo.
+  - id: PG15-IDENTIFICADOR-UNICODE-VACIO
+    titulo: Los identificadores Unicode vacíos dejan de valer
+    cambio: U&"" ahora da error.
+    arreglo: Pon un nombre al identificador.
+    gravedad: baja
+    confianza: segura
+    detectar:
+      - patron: '\bU&""(?!")'
+        en: [sql]
+        zona: codigo
+  - id: PG15-NUMEROS-PEGADOS
+    titulo: Un número seguido de letras da error
+    cambio: Antes, 123abc se leía como 123 y el alias abc. Por eso SELECT 1a o WHERE id=5AND podían funcionar.
+    arreglo: Separa el número y la palabra con un espacio.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '(?<![\w.$"%])\d+(?!e[+-]?\d)[a-z_]\w*'
+        en: [sql]
+        zona: codigo
+  - id: PG15-JSON-NUMEROS
+    titulo: Números en rutas JSON según el estándar
+    cambio: Se aceptan .1 y 1., y se rechaza 1.type(). Hay que escribir (1).type().
+    arreglo: Pon el número entre paréntesis en la ruta JSON.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - patron: '(?<![\w.$\])])\d+\.(type|size|double|ceiling|floor|abs|keyvalue|datetime)\s*\('
+        en: [sql]
+        zona: todo
+  - id: PG15-INTERVALOS-FRACCION
+    titulo: Los intervalos con años decimales se redondean al mes
+    cambio: "'1.99 years' pasa de ser 1 año y 11 meses a ser 2 años."
+    arreglo: Escribe los meses de forma explícita si necesitas exactitud.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: "\\bINTERVAL\\s*'[^']*\\d\\.\\d+\\s*(y|yr|year|decade|centur|mil)[^']*'|'[^']*\\d\\.\\d+\\s*(year|decade|centur|millenn)[^']*'\\s*::\\s*interval"
+  - id: PG15-INTERVALOS-PUNTO
+    titulo: Intervalos con un punto final
+    cambio: Los números que acaban en punto se interpretan igual en todas las plataformas.
+  - id: PG15-INTERVALO-STABLE
+    titulo: Pasar un interval a texto deja de ser inmutable
+    cambio: No se pueden crear índices que dependan del texto de un interval.
+    arreglo: Indexa el interval directamente o un número, como extract(epoch from x).
+    gravedad: alta
+    confianza: probable
+    detectar:
+      - consulta: |
+          select distinct 'índice ' || i.indexrelid::regclass::text, pg_get_indexdef(i.indexrelid)
+          from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.atttypid = 'interval'::regtype
+          where i.indexprs is not null and a.attnum > 0 and not a.attisdropped
+            and pg_get_indexdef(i.indexrelid) ~ (a.attname || '"?\)?::text')
+  - id: PG15-JUSTIFY-DESBORDE
+    titulo: justify_interval(), justify_hours() y justify_days() detectan desbordamientos
+    cambio: Con valores enormes dan error en lugar de un resultado incorrecto.
+  - id: PG15-TIPO-CHAR
+    titulo: El tipo interno "char" muestra distinto los bytes no ASCII
+    cambio: Salen como barra invertida y tres dígitos octales. No afecta a char(n).
+    arreglo: Revisa esas columnas. Lo normal es usar text o char(1).
+    gravedad: baja
+    detectar:
+      - consulta: |
+          select 'columna ' || a.attrelid::regclass::text || '.' || a.attname, 'tipo "char"'
+          from pg_attribute a join pg_class c on c.oid = a.attrelid
+          where a.atttypid = '"char"'::regtype and c.oid >= 16384 and c.relkind in ('r', 'p')
+            and a.attnum > 0 and not a.attisdropped
+  - id: PG15-ROL-ADMIN-PROPIO
+    titulo: Un rol ya no puede administrar sus propios miembros por defecto
+    cambio: Necesita ADMIN OPTION explícito.
+  - id: PG15-SUSCRIPCION-RLS
+    titulo: Replicación lógica y seguridad por filas
+    cambio: Solo superusuarios, roles con BYPASSRLS y dueños de la tabla replican en tablas con seguridad por filas.
+    arreglo: Revisa qué rol es dueño de la suscripción.
+    gravedad: media
+    detectar:
+      - consulta: |
+          select 'tabla ' || c.oid::regclass::text, 'seguridad por filas y suscripción activa'
+          from pg_subscription_rel s join pg_class c on c.oid = s.srrelid where c.relrowsecurity
+  - id: PG15-SUSCRIPCION-SELECT
+    titulo: Replicar UPDATE y DELETE exige permiso SELECT
+    cambio: El dueño de la suscripción debe poder leer la tabla de destino.
+  - id: PG15-EXPLAIN-PG-TEMP
+    titulo: EXPLAIN llama pg_temp al esquema temporal
+    cambio: Solo afecta a herramientas que analicen el texto de EXPLAIN.
+  - id: PG15-STATIO-TOAST
+    titulo: pg_statio_all_tables suma los índices TOAST
+    cambio: Antes podía salir una fila por índice.
+  - id: PG15-OPCIONES-EXTENSION
+    titulo: Parámetros propios que chocan con el nombre de una extensión
+    cambio: No se pueden definir parámetros con el prefijo de una extensión instalada si ella no los declara.
+  - id: PG15-STATS-TEMP
+    titulo: Desaparece stats_temp_directory
+    cambio: Si sigue en la configuración, el servidor no arranca.
+    arreglo: Quítalo de la configuración.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - parametro: [stats_temp_directory]
+  - id: PG15-RANDOM
+    titulo: random() genera otra secuencia con la misma semilla
+    cambio: setseed() ya no reproduce los valores de versiones anteriores.
+    arreglo: No dependas de valores concretos en pruebas ni en datos generados.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - patron: '\bsetseed\s*\(|\bSET\s+SEED\b'
+  - id: PG15-PQSENDQUERY
+    titulo: PQsendQuery() no funciona en modo pipeline
+    cambio: Los programas en C deben usar PQsendQueryParams().
+  - id: PG15-HOME
+    titulo: libpq usa la variable HOME
+    cambio: Fuera de Windows, cambia dónde se busca ~/.pgpass si HOME apunta a otro sitio.
+  - id: PG15-SNAPSHOTS
+    titulo: pg_dump pierde --no-synchronized-snapshots
+    cambio: Los scripts que usen la opción fallarán.
+    arreglo: Quita la opción.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '--no-synchronized-snapshots'
+        en: [shell, app]
+  - id: PG15-PSQL-TRANSACCION
+    titulo: psql --single-transaction confirma aunque haya errores
+    cambio: Solo cambia COMMIT por ROLLBACK si ON_ERROR_STOP está activado.
+    arreglo: Añade -v ON_ERROR_STOP=1.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: '\bpsql\b.*(--single-transaction|\s-1\b)'
+        en: [shell]
+        salvo: 'ON_ERROR_STOP'
+  - id: PG15-FDW-CASTS
+    titulo: postgres_fdw no convierte constantes sin necesidad
+    cambio: Puede cambiar el comportamiento si los tipos locales y remotos son distintos.
+  - id: PG15-XML-WELL-FORMED
+    titulo: La extensión xml2 pierde xml_is_well_formed()
+    cambio: La misma función está en el núcleo desde la 9.1.
+  - id: PG15-CUSTOM-SCAN
+    titulo: Los custom scan deben indicar si admiten proyecciones
+    cambio: Solo afecta a extensiones en C.

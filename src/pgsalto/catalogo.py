@@ -1,0 +1,119 @@
+"""Carga y valida las reglas. Añadir una versión es añadir un archivo YAML."""
+
+from __future__ import annotations
+
+import re
+from importlib.resources import files
+
+import yaml
+
+from .modelos import CONFIANZAS, GRAVEDADES, Consulta, ErrorPgsalto, Patron, Regla
+
+GRUPOS = {"sql", "app", "shell", "conf"}
+_CLAVES = {"id", "titulo", "cambio", "arreglo", "gravedad", "confianza", "extra", "detectar", "condicion_bd"}
+_CLAVES_DETECTOR = {"patron", "consulta", "parametro", "en", "zona", "requiere", "salvo", "desde"}
+
+_SQL_PARAMETRO = """
+select 'parámetro ' || name, 'valor actual: ' || setting
+from pg_settings where name = any(%(nombres)s) and source not in ('default', 'override')
+union all
+select 'parámetro de ' || coalesce('rol ' || r.rolname, 'base ' || d.datname, 'servidor'), c
+from pg_db_role_setting s
+cross join unnest(s.setconfig) c
+left join pg_roles r on r.oid = s.setrole
+left join pg_database d on d.oid = s.setdatabase
+where split_part(c, '=', 1) = any(%(nombres)s)
+"""
+
+
+def _regex(texto: str | None, donde: str) -> re.Pattern | None:
+    if texto is None:
+        return None
+    try:
+        return re.compile(texto, re.IGNORECASE | re.MULTILINE)
+    except re.error as e:
+        raise ErrorPgsalto(f"{donde}: expresión regular no válida: {e}") from e
+
+
+def _regla(d: dict, version: int, fuente: str) -> Regla:
+    ident = d.get("id", "(sin id)")
+
+    def exigir(ok, mensaje: str) -> None:
+        if not ok:
+            raise ErrorPgsalto(f"Regla {ident} (versión {version}): {mensaje}")
+
+    exigir(not (sobran := set(d) - _CLAVES), f"claves desconocidas: {sobran}")
+    exigir(d.get("id") and d.get("titulo") and d.get("cambio"), "faltan id, titulo o cambio")
+    exigir(ident.startswith(f"PG{version}-"), f"el id debe empezar por PG{version}-")
+    exigir(d.get("gravedad", "info") in GRAVEDADES, "gravedad no válida")
+    exigir(d.get("confianza", "revisar") in CONFIANZAS, "confianza no válida")
+
+    patrones, consultas = [], []
+    for det in d.get("detectar", []):
+        exigir(not (sobran := set(det) - _CLAVES_DETECTOR), f"claves desconocidas en detectar: {sobran}")
+        exigir(len({"patron", "consulta", "parametro"} & set(det)) == 1, "usa patron, consulta o parametro")
+        en = tuple(det.get("en", ["sql", "app"]))
+        exigir(set(en) <= GRUPOS, f"'en' solo admite {sorted(GRUPOS)}")
+        exigir(det.get("zona") in (None, "codigo", "todo"), "zona no válida")
+        if "consulta" in det:
+            consultas.append(Consulta(det["consulta"], det.get("desde", 0)))
+        elif "parametro" in det:
+            nombres = det["parametro"]
+            patron = _regex(r"\b(?:" + "|".join(map(re.escape, nombres)) + r")\b", ident)
+            patrones.append(Patron(patron, ("sql", "app", "shell", "conf")))
+            consultas.append(Consulta(_SQL_PARAMETRO, 0, {"nombres": nombres}))
+        else:
+            patrones.append(
+                Patron(
+                    _regex(det["patron"], ident),
+                    en,
+                    det.get("zona"),
+                    _regex(det.get("requiere"), ident),
+                    _regex(det.get("salvo"), ident),
+                )
+            )
+    exigir(not d.get("detectar") or d.get("arreglo"), "una regla con detección necesita 'arreglo'")
+    cond = d.get("condicion_bd")
+    return Regla(
+        id=ident,
+        version=version,
+        titulo=d["titulo"],
+        cambio=d["cambio"].strip(),
+        fuente=fuente,
+        gravedad=d.get("gravedad", "info"),
+        confianza=d.get("confianza", "revisar"),
+        arreglo=d.get("arreglo", "").strip(),
+        extra=d.get("extra", False),
+        patrones=tuple(patrones),
+        consultas=tuple(consultas),
+        condicion=Consulta(cond["consulta"], cond.get("desde", 0)) if cond else None,
+        condicion_motivo=cond["motivo"] if cond else "",
+    )
+
+
+def cargar(carpeta=None) -> dict[int, list[Regla]]:
+    carpeta = carpeta or files("pgsalto") / "catalogo"
+    catalogo: dict[int, list[Regla]] = {}
+    ids: set[str] = set()
+    for archivo in sorted(carpeta.iterdir(), key=lambda p: p.name):
+        if not archivo.name.endswith(".yaml"):
+            continue
+        datos = yaml.safe_load(archivo.read_text(encoding="utf-8"))
+        reglas = [_regla(d, datos["version"], datos["fuente"]) for d in datos["cambios"]]
+        for r in reglas:
+            if r.id in ids:
+                raise ErrorPgsalto(f"Regla repetida: {r.id}")
+            ids.add(r.id)
+        catalogo[datos["version"]] = reglas
+    return catalogo
+
+
+def para_salto(catalogo: dict[int, list[Regla]], de: int, a: int) -> list[Regla]:
+    """Todas las reglas de las versiones que se cruzan: de 14 a 18 son la 15, 16, 17 y 18."""
+    if a <= de:
+        raise ErrorPgsalto(f"La versión de destino ({a}) debe ser mayor que la de origen ({de}).")
+    faltan = [v for v in range(de + 1, a + 1) if v not in catalogo]
+    if faltan:
+        disponibles = f"{min(catalogo) - 1} a {max(catalogo)}"
+        raise ErrorPgsalto(f"No hay catálogo para la versión {faltan}. Saltos disponibles: de {disponibles}.")
+    return [r for v in range(de + 1, a + 1) for r in catalogo[v]]

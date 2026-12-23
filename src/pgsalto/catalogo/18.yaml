@@ -1,0 +1,133 @@
+version: 18
+fuente: https://www.postgresql.org/docs/18/release-18.html
+cambios:
+  - id: PG18-CHECKSUMS
+    titulo: Los clústeres nuevos activan las sumas de comprobación
+    cambio: pg_upgrade exige que el clúster viejo y el nuevo coincidan.
+    arreglo: Crea el clúster nuevo con initdb --no-data-checksums, o activa antes las sumas en el viejo con pg_checksums --enable (con el servidor parado).
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - consulta: |
+          select 'servidor', 'data_checksums = off: pg_upgrade fallará con un clúster nuevo por defecto'
+          where current_setting('data_checksums') = 'off'
+      - patron: '\binitdb\b'
+        en: [shell]
+        salvo: '--no-data-checksums|--data-checksums|\s-k\b'
+  - id: PG18-ZONAS-ABREVIADAS
+    titulo: Cambia la prioridad de las abreviaturas de zona horaria
+    cambio: Primero se miran las de la zona horaria de la sesión y después timezone_abbreviations.
+    arreglo: Usa nombres completos, como Europe/Madrid.
+    gravedad: baja
+    detectar:
+      - patron: "\\bAT\\s+TIME\\s+ZONE\\s+'(?-i:(?!UTC|GMT)[A-Z]{3,5})'"
+      - parametro: [timezone_abbreviations]
+  - id: PG18-MD5
+    titulo: Las contraseñas MD5 quedan obsoletas
+    cambio: Siguen funcionando, pero CREATE ROLE y ALTER ROLE avisan. Se eliminarán en una versión futura.
+    arreglo: Pon password_encryption = 'scram-sha-256' y vuelve a definir esas contraseñas.
+    gravedad: media
+    confianza: segura
+    detectar:
+      - patron: "\\bPASSWORD\\s+'md5[0-9a-f]{32}'|\\bpassword_encryption\\s*(=|\\bTO\\b)\\s*'?md5\\b"
+        en: [sql, app, shell, conf]
+      - patron: '^\s*(host\w*|local)\s.*\smd5\s*$'
+        en: [conf]
+      - consulta: select 'rol ' || rolname, 'contraseña guardada en MD5' from pg_authid where rolpassword like 'md5%'
+  - id: PG18-VACUUM-HERENCIA
+    titulo: VACUUM y ANALYZE incluyen las tablas hijas por herencia
+    cambio: Pueden tardar más de lo esperado. ONLY recupera lo anterior.
+    arreglo: Usa VACUUM ONLY tabla o ANALYZE ONLY tabla si solo quieres la madre.
+    gravedad: baja
+    confianza: probable
+    condicion_bd:
+      motivo: No hay tablas con herencia clásica.
+      consulta: |
+        select exists (select 1 from pg_inherits i join pg_class c on c.oid = i.inhparent where c.relkind = 'r')
+    detectar:
+      - patron: "(?:^|[;'\"])\\s*(VACUUM|ANALYZE)\\b(?!\\s+ONLY\\b)"
+        en: [sql, app, shell]
+  - id: PG18-COPY-CSV
+    titulo: \. ya no marca el final en COPY FROM con CSV
+    cambio: Además, debe ir solo en su línea. Los psql antiguos pueden fallar con \copy contra un servidor 18.
+    arreglo: Quita la línea \. de tus CSV y actualiza también psql.
+    gravedad: baja
+    detectar:
+      - patron: '\bCOPY\b[^;]*?\bFROM\b[^;]*?\bCSV\b'
+        en: [sql, app, shell]
+  - id: PG18-UNLOGGED-PARTICIONADA
+    titulo: No se admiten tablas particionadas UNLOGGED
+    cambio: Antes se aceptaban sin efecto. Ahora crearlas da error.
+    arreglo: Quita UNLOGGED de la tabla madre y ponlo en cada partición si lo necesitas.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\bCREATE\s+UNLOGGED\s+TABLE\b[^;]*\bPARTITION\s+BY\b'
+      - consulta: |
+          select 'tabla ' || oid::regclass::text, 'particionada y UNLOGGED'
+          from pg_class where relkind = 'p' and relpersistence = 'u'
+  - id: PG18-TRIGGER-ROL
+    titulo: Los triggers AFTER se ejecutan con el rol que lanzó el cambio
+    cambio: Antes usaban el rol activo al ejecutarse, por ejemplo al hacer COMMIT. Importa si el rol cambia dentro de la transacción.
+    arreglo: Revisa permisos y current_user en el trigger. Con SECURITY DEFINER no depende del rol de la sesión.
+    gravedad: media
+    detectar:
+      - consulta: |
+          select 'trigger ' || t.tgname || ' en ' || t.tgrelid::regclass::text, 'aplazable: puede ejecutarse en el COMMIT'
+          from pg_trigger t where not t.tgisinternal and t.tgdeferrable
+      - patron: '\bSET\s+LOCAL\s+ROLE\b|(?<!\w)SET\s+ROLE\b'
+  - id: PG18-FK-RESTRICT-SQLSTATE
+    titulo: Las claves RESTRICT dan el error 23001 en lugar de 23503
+    cambio: Solo afecta a claves foráneas con ON DELETE o ON UPDATE RESTRICT. Con NO ACTION, el valor por defecto, sigue siendo 23503.
+    arreglo: Contempla los dos códigos. En PL/pgSQL, WHEN foreign_key_violation OR restrict_violation THEN.
+    gravedad: alta
+    confianza: probable
+    condicion_bd:
+      motivo: No hay claves foráneas con RESTRICT.
+      consulta: select exists (select 1 from pg_constraint where contype = 'f' and 'r' in (confdeltype, confupdtype))
+    detectar:
+      - patron: '\b23503\b|\bforeign_key_violation\b'
+        salvo: '\b23001\b|\brestrict_violation\b'
+      - patron: '\bForeignKeyViolation\b|\bFOREIGN_KEY_VIOLATION\b|(===?|\bcase)\s*23503\b'
+        en: [app]
+        zona: codigo
+        salvo: '\b23001\b|RestrictViolation|RESTRICT_VIOLATION'
+  - id: PG18-GRANT-RULE
+    titulo: Desaparece el privilegio RULE
+    cambio: GRANT RULE y REVOKE RULE no hacían nada y ahora dan error.
+    arreglo: Borra esas sentencias.
+    gravedad: alta
+    confianza: segura
+    detectar:
+      - patron: '\b(GRANT|REVOKE)\b(\s+GRANT\s+OPTION\s+FOR)?[\w\s,]*\bRULE\b[\w\s,]*\bON\b'
+  - id: PG18-MEMORY-CONTEXTS-PARENT
+    titulo: pg_backend_memory_contexts pierde la columna parent
+    cambio: La sustituye path.
+    arreglo: Usa path.
+    gravedad: alta
+    confianza: probable
+    detectar:
+      - patron: '\bparent\b'
+        requiere: '\bpg_backend_memory_contexts\b'
+  - id: PG18-MEMORY-CONTEXTS-LEVEL
+    titulo: Los niveles de pg_backend_memory_contexts empiezan en 1
+    cambio: Antes empezaban en 0.
+    arreglo: Suma 1 en las comparaciones con level.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - patron: '\blevel\b'
+        requiere: '\bpg_backend_memory_contexts\b'
+  - id: PG18-BUSQUEDA-TEXTO
+    titulo: La búsqueda de texto usa el proveedor de ordenación del clúster
+    cambio: Con ICU o builtin puede variar el resultado de la búsqueda de texto y de pg_trgm.
+    arreglo: Después de pg_upgrade, reindexa los índices de texto y pg_trgm.
+    gravedad: media
+    confianza: probable
+    detectar:
+      - consulta: |
+          select distinct 'índice ' || i.indexrelid::regclass::text, 'usa ' || o.opcname
+          from pg_index i cross join unnest(i.indclass::oid[]) k join pg_opclass o on o.oid = k
+          where o.opcname in ('tsvector_ops', 'gin_trgm_ops', 'gist_trgm_ops') and i.indrelid >= 16384
+            and exists (select 1 from pg_database where datname = current_database() and datlocprovider <> 'c')
+        desde: 15
