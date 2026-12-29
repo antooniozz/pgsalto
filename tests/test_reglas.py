@@ -166,12 +166,24 @@ def test_un_parametro_se_detecta_por_su_uso(sql, avisa):
         '"password": "S3creta"',
         "'password' => 'S3creta',",
         "postgresql://ana:S3creta@servidor/base",
+        "postgresql://ana:cl@ve-S3creta@servidor/base",
+        "password := 'S3creta'",
+        "v_password := 'S3creta';",
+        "password text := 'S3creta';",
+        "v_password constant varchar(20) not null default 'S3creta';",
+        "v_clave text := 'S3creta';",
+        "DB_PASSWORD=S3creta",
+        "PGPASSWORD=S3creta psql -f datos.sql",
+        "db_password = 'S3creta'",
+        "contraseña = 'S3creta'",
+        "api_key := 'S3creta'",
+        "password = 'it''s S3creta'",
     ],
 )
 def test_las_contrasenas_no_salen_en_el_informe(texto):
     assert "S3creta" not in tapar(texto) and "***" in tapar(texto)
 
 
-def testtapar_no_toca_lo_demas():
-    for texto in ("password_encryption = md5", "password = p_clave", "password text not null"):
+def test_tapar_no_toca_lo_demas():
+    for texto in ("password_encryption = md5", "password = p_clave", "password text not null", "clave = 'IVA'", "p_password := p_clave;"):
         assert tapar(texto) == texto

@@ -27,11 +27,17 @@ VENTANA_VERSION = 40
 _MIRA_VERSION = re.compile(r"server_version|version_num\b", re.IGNORECASE)
 # Dos cadenas seguidas unidas con || en SQL, o con + y . en los demás lenguajes.
 _UNION = re.compile(r"""['"]\s*(\|\||[+.])\s*[eErRuUbBfF]{0,2}['"]""")
-# Contraseñas que no deben salir en el informe: password = 'x', "password": "x" y usuario:x@servidor.
-_SECRETO = re.compile(
-    r"""\b((?:password|passwd|pwd)\b["']?\s*(?:=>|[=:])?\s*)("[^"]*"?|'[^']*'?|(?<=[=:])[^\s'"]+)""", re.IGNORECASE
+# Contraseñas que no deben salir en el informe: password = 'x', "password": "x", DB_PASSWORD=x y usuario:x@servidor.
+# En PL/pgSQL también con := y con el tipo delante: v_clave text := 'x'.
+_CADENA = r"""(?:"[^"]*"?|'(?:[^']|'')*'?)"""
+_NOMBRE_SECRETO = r"\b\w*(?:password|passwd|pwd|contrase[nñ]a|secret|api_?key)\b"
+_SECRETO = re.compile(rf"""({_NOMBRE_SECRETO}["']?\s*(?:=>|:=|[=:])?\s*)({_CADENA}|(?<=[=:])(?!=)[^\s'"]+)""", re.IGNORECASE)
+_SECRETO_DECLARADO = re.compile(
+    rf"((?:{_NOMBRE_SECRETO}|\b\w*clave\w*)(?:\s+(?:constant\s+)?\w+(?:\s*\([\d, ]+\))?(?:\s+not\s+null)?)?"
+    rf"\s*(?::=|\bdefault\b)\s*){_CADENA}",
+    re.IGNORECASE,
 )
-_CLAVE_EN_URL = re.compile(r"(://[^:/\s@]+:)[^@\s]+(?=@)")
+_CLAVE_EN_URL = re.compile(r"""(://[^:/\s@]+:)[^\s'"]+(?=@)""")
 _DEL_SERVIDOR = ("servidor", "rol", "parámetro ", "base de datos", "tablespace", "pg_hba.conf", "transacción ")
 _ESCAPE = re.compile(r"(?<!\\)\\[nrt]")  # \n, \r y \t escritos dentro de una cadena
 
@@ -121,7 +127,9 @@ class Texto:
 
 
 def tapar(texto: str) -> str:
-    return _CLAVE_EN_URL.sub(r"\1***", _SECRETO.sub(r"\1***", texto))
+    for patron in (_SECRETO_DECLARADO, _SECRETO, _CLAVE_EN_URL):
+        texto = patron.sub(r"\1***", texto)
+    return texto
 
 
 def _error_bd(e: psycopg.Error) -> str:

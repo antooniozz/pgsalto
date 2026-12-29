@@ -1,6 +1,10 @@
 # pgsalto
 
 [![Pruebas](https://github.com/antooniozz/pgsalto/actions/workflows/pruebas.yml/badge.svg)](https://github.com/antooniozz/pgsalto/actions/workflows/pruebas.yml)
+![Python 3.11 o superior](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![PostgreSQL 13 a 19](https://img.shields.io/badge/PostgreSQL-13%20a%2019-4169E1?logo=postgresql&logoColor=white)
+
+*A command-line tool that finds what will break before a PostgreSQL major upgrade, in your database and in your code, and shows how to fix it.*
 
 **Descubre qué se va a romper antes de subir de versión de PostgreSQL.**
 
@@ -19,7 +23,7 @@ Con `--html` lo tienes en un informe para leerlo con calma o pasárselo al equip
 
 ## Usarlo en un servidor
 
-Es un solo archivo para Linux. No necesita Python ni instala nada:
+Es un solo archivo para Linux, que está en [Releases](https://github.com/antooniozz/pgsalto/releases). No necesita Python ni instala nada:
 
 ```shell
 sudo -u postgres ./pgsalto analizar
@@ -134,7 +138,7 @@ Con `--seguimiento` guarda el progreso en PostgreSQL. Lo que desaparece en el si
 - **No ejecuta código de tus bases**: solo busca funciones en el catálogo del sistema.
 - La base analizada se abre en **solo lectura**, con un máximo de 60 segundos por consulta y 5 de espera si algo está bloqueado.
 - `probar` no copia datos, solo el esquema. Lo carga en dos contenedores temporales que borra al terminar.
-- El informe incluye fragmentos de tu código y nombres de tus objetos. Tacha las contraseñas que reconoce, pero revísalo antes de compartirlo.
+- El informe incluye fragmentos de tu código y nombres de tus objetos. Tacha las contraseñas que reconoce por su nombre (`password`, `secret`, `v_clave :=`...), pero revísalo antes de compartirlo.
 
 ## Añadir reglas
 
@@ -162,6 +166,8 @@ También puede detectar con `consulta` (SQL sobre la base) o `parametro` (config
 - No sustituye a probar la actualización con una copia de tus datos.
 
 ## Desarrollo
+
+Cómo está organizado el código y por qué: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ```shell
 pip install -e '.[dev]'

@@ -30,6 +30,8 @@ def _docker(*args: str, entrada: str | None = None, entorno: dict | None = None)
         )  # fmt: skip
     except FileNotFoundError as e:
         raise ErrorPgsalto("Hace falta Docker para la prueba real.") from e
+    except subprocess.TimeoutExpired as e:
+        raise ErrorPgsalto("Docker no ha respondido en 10 minutos.") from e
 
 
 def _exigir(p: subprocess.CompletedProcess, que: str) -> str:

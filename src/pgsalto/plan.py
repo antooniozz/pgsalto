@@ -432,7 +432,7 @@ def resumen(d: Datos, res: Resultado, fases: list[Fase]) -> str:
     n = len(fases[0].pasos)
     estado = f"Todavía no puede subir: {'hay un problema' if n == 1 else f'hay {n} problemas'} por resolver." if n else (
         "No he encontrado nada que impida subir. Confírmalo con la comprobación de la fase 4.")  # fmt: skip
-    return f"{estado} {len(d.bases)} bases, {_legible(d.tamano)}." if d.bases else estado
+    return f"{estado} {len(d.bases)} {'base' if len(d.bases) == 1 else 'bases'}, {_legible(d.tamano)}." if d.bases else estado
 
 
 def markdown(res: Resultado, nombre: str, d: Datos, fases: list[Fase]) -> str:
