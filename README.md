@@ -165,6 +165,21 @@ También puede detectar con `consulta` (SQL sobre la base) o `parametro` (config
 - `probar` encuentra lo que deja de existir o de compilar. No ve cambios de comportamiento, como un código de error distinto.
 - No sustituye a probar la actualización con una copia de tus datos.
 
+## Cómo está hecho
+
+- **Reglas separadas del código:** los 172 cambios están descritos en YAML. Añadir una versión de PostgreSQL es añadir un archivo.
+- **Solo lectura:** analiza el servidor con límites de tiempo y no ejecuta ningún cambio.
+- **Medido con actualizaciones reales:** detectó 60 de 73 cambios (82 %) en bases que no se habían usado para escribir las reglas.
+- **Más de 700 pruebas automáticas,** también contra PostgreSQL de verdad, con cada cambio.
+- **Un solo archivo para Linux:** se publica con cada versión y no hay que instalar nada más.
+
+| Parte | Herramientas |
+|---|---|
+| Programa | Python, psycopg, Jinja2, YAML |
+| Base de datos | PostgreSQL, PL/pgSQL, `pg_upgrade` |
+| Pruebas | pytest, Ruff, Docker Compose |
+| Publicación | GitHub Actions, PyInstaller, binarios para x86_64 y ARM |
+
 ## Desarrollo
 
 Cómo está organizado el código y por qué: [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
