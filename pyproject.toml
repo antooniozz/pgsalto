@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pgsalto"
-version = "0.5.0"
+version = "0.5.1"
 description = "Analiza una base de datos PostgreSQL y su código antes de subir de versión mayor"
 readme = "README.md"
 requires-python = ">=3.11"
