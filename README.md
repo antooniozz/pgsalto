@@ -175,3 +175,7 @@ pytest
 ```
 
 Las pruebas con base de datos se activan con `PGSALTO_PRUEBA_BD` y `PGSALTO_PRUEBA_SEGUIMIENTO`. Los valores están en `.github/workflows/pruebas.yml`.
+
+## Licencia
+
+[MIT](LICENSE): puedes usarlo, modificarlo y compartirlo, también en el trabajo, si mantienes el aviso de autoría.

@@ -7,6 +7,7 @@ name = "pgsalto"
 version = "0.5.1"
 description = "Analiza una base de datos PostgreSQL y su código antes de subir de versión mayor"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = ["psycopg[binary]>=3.2", "PyYAML>=6", "Jinja2>=3.1"]
 
