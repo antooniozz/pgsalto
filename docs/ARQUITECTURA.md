@@ -33,12 +33,14 @@ flowchart LR
 
 ## Seguridad
 
-- **Funciones con trampa.** Quien pueda crear funciones en una base podría conseguir que un superusuario las ejecutara sin querer. La sesión fija
-  `search_path` al catálogo del sistema para evitarlo.
-- **Solo lectura**, con límite de tiempo por consulta y de espera por bloqueos, para no molestar a un servidor en marcha.
-- **Contraseñas.** `tapar()` las quita de los fragmentos de los informes, y `arreglar` no crea migraciones de funciones que lleven una escrita. Se
-  reconocen por el nombre que tienen al lado: una suelta, como en `pgp_sym_encrypt(x, 'clave')`, no se puede distinguir de otro texto.
-- **`probar`** carga el esquema en contenedores temporales, sin puertos abiertos, que se borran al terminar.
+Quien pueda crear funciones en una base podría conseguir que un superusuario las ejecutara sin querer. Para evitarlo, la sesión fija `search_path` al
+catálogo del sistema. Además es de solo lectura y tiene límites de tiempo, por consulta y de espera por bloqueos, para no molestar a un servidor en
+marcha.
+
+`tapar()` quita las contraseñas de los fragmentos que salen en los informes, y `arreglar` no crea migraciones de funciones que lleven una escrita. Las
+reconoce por el nombre que tienen al lado. Una suelta, como en `pgp_sym_encrypt(x, 'clave')`, no se puede distinguir de otro texto.
+
+`probar` carga el esquema en contenedores temporales, sin puertos abiertos, y los borra al terminar.
 
 ## Pruebas
 

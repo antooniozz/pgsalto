@@ -1,6 +1,6 @@
 # Laboratorio
 
-Sube de versión bases de prueba con `pg_upgrade` y compara lo que pasa de verdad con lo que dice pgsalto. Necesitas Docker y las dependencias de pgsalto.
+Aquí se suben de versión bases de prueba con `pg_upgrade` para comparar lo que pasa de verdad con lo que dice pgsalto. Necesitas Docker y las dependencias de pgsalto.
 
 ```shell
 python laboratorio/banco.py --de 14 --a 19 --json salida.json
